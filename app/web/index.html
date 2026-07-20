@@ -1,0 +1,57 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#24408e">
+  <title>iCampus</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/styles.css?v=20260720-icampus-cloud">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">iC</div>
+        <div>
+          <strong>iCampus</strong>
+          <span>RRM Learning Suite</span>
+        </div>
+      </div>
+      <nav class="nav">
+        <button class="nav-item active" data-tab="dashboard" type="button">Dashboard</button>
+        <button class="nav-item" data-tab="attendance" type="button">Attendance</button>
+        <button class="nav-item" data-tab="coursework" type="button">CourseWork</button>
+        <button class="nav-item" data-tab="learning" type="button">Learning</button>
+        <button class="nav-item" data-tab="loksewa" type="button">Loksewa</button>
+        <button class="nav-item" data-tab="ai" type="button">AI</button>
+        <button class="nav-item" data-tab="profile" type="button">Profile</button>
+        <button class="nav-item" data-tab="settings" type="button">Settings</button>
+      </nav>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">RRM Campus Janakpur / Tribhuvan University</p>
+          <h1 id="pageTitle">iCampus</h1>
+        </div>
+        <div class="actions">
+          <select id="yearSelect" aria-label="Fiscal year"></select>
+          <select id="monthSelect" aria-label="Month"></select>
+          <select id="officeSelect" aria-label="Office"></select>
+          <select id="employeeSelect" aria-label="Employee"></select>
+          <button id="refreshBtn" class="primary" type="button">Refresh</button>
+        </div>
+      </header>
+
+      <div id="status" class="status" role="status">Loading iCampus...</div>
+      <section id="content" class="content"></section>
+    </main>
+  </div>
+
+  <script defer src="/firebase-config.js?v=20260720-icampus-cloud"></script>
+  <script defer src="/firebase-bridge.js?v=20260720-icampus-cloud"></script>
+  <script defer src="/main.dart.js?v=20260720-icampus-cloud"></script>
+</body>
+</html>

@@ -1,0 +1,182 @@
+{
+  "version": 3,
+  "title": "दर्शनशास्त्र Coursework",
+  "subtitle": "TU Philosophy, RRM Campus Janakpur, Loksewa bridge, and AI learning",
+  "defaultLanguage": "both",
+  "aiEnabled": false,
+  "groqModel": "server-side-only",
+  "sources": [
+    {
+      "label": "FoHSS TU BA Philosophy syllabus",
+      "url": "https://fohss.tu.edu.np/downloads?category=14",
+      "note": "Official TU Humanities syllabus download source."
+    },
+    {
+      "label": "FoHSS TU notices",
+      "url": "https://fohss.tu.edu.np/",
+      "note": "Official notices, results, forms, and announcements."
+    },
+    {
+      "label": "RRM Campus Janakpur",
+      "url": "https://rrmc.tu.edu.np/",
+      "note": "Campus-level notices and program information."
+    },
+    {
+      "label": "Lok Sewa Aayog",
+      "url": "https://psc.gov.np/",
+      "note": "Official PSC Nepal notices, syllabus, results, and publications."
+    }
+  ],
+  "officialUpdates": [
+    {
+      "date": "Live source",
+      "title": "FoHSS TU official notices",
+      "source": "FoHSS TU",
+      "url": "https://fohss.tu.edu.np/",
+      "relevance": "Verify all exam, admission, and result deadlines here."
+    },
+    {
+      "date": "Live source",
+      "title": "RRM Campus Janakpur announcements",
+      "source": "RRM Campus",
+      "url": "https://rrmc.tu.edu.np/",
+      "relevance": "Use for campus-level notices related to your course."
+    },
+    {
+      "date": "Live source",
+      "title": "PSC Nepal notices and publications",
+      "source": "PSC Nepal",
+      "url": "https://psc.gov.np/",
+      "relevance": "Official Loksewa advertisements, syllabus, and results."
+    }
+  ],
+  "information": {
+    "hero": {
+      "ne": "दर्शनशास्त्र अध्ययन केन्द्र",
+      "en": "Philosophy Study Centre",
+      "detail": "Syllabus, notices, glossary, translations, official links, and AI-ready learning context for a RRM Campus Janakpur learner."
+    },
+    "syllabusExplorer": [
+      {
+        "id": "official-ba-philosophy",
+        "titleNe": "TU BA दर्शनशास्त्र आधिकारिक syllabus",
+        "titleEn": "TU BA Philosophy official syllabus",
+        "source": "FoHSS",
+        "url": "https://fohss.tu.edu.np/downloads?category=14",
+        "status": "Official source",
+        "summaryNe": "FoHSS download pageलाई syllabus को source of truth मान्नुहोस्।",
+        "summaryEn": "Use the FoHSS download page as the source of truth."
+      },
+      {
+        "id": "rrm-course-info",
+        "titleNe": "RRM Campus course updates",
+        "titleEn": "RRM Campus course updates",
+        "source": "RRM Campus",
+        "url": "https://rrmc.tu.edu.np/",
+        "status": "Campus source",
+        "summaryNe": "कक्षा, परीक्षा, सूचना, र campus announcement हेर्ने ठाँउ।",
+        "summaryEn": "Campus notices for classes, exams, and announcements."
+      }
+    ],
+    "glossary": [
+      {"ne": "दर्शनशास्त्र", "en": "Philosophy", "hint": "Reality, knowledge, value, logic, and life questions"},
+      {"ne": "प्रमाण", "en": "Means of valid knowledge", "hint": "न्याय दर्शन र ज्ञानमीमांसा"},
+      {"ne": "प्रत्यक्ष", "en": "Perception", "hint": "इन्द्रियबाट प्राप्त ज्ञान"},
+      {"ne": "अनुमान", "en": "Inference", "hint": "कारण वा लक्षणबाट निष्कर्ष"},
+      {"ne": "तत्त्वमीमांसा", "en": "Metaphysics", "hint": "सत्ता, आत्मा, जगत, कारण"},
+      {"ne": "ज्ञानमीमांसा", "en": "Epistemology", "hint": "ज्ञानको स्रोत र वैधता"},
+      {"ne": "नीतिशास्त्र", "en": "Ethics", "hint": "कर्तव्य, सद्गुण, न्याय"},
+      {"ne": "चार्वाक", "en": "Charvaka", "hint": "भौतिकवादी भारतीय दर्शन"},
+      {"ne": "न्याय", "en": "Nyaya", "hint": "तर्क र प्रमाणको परम्परा"},
+      {"ne": "वेदान्त", "en": "Vedanta", "hint": "ब्रह्म, आत्मा, मोक्ष"}
+    ],
+    "quickPrompts": [
+      "प्रमाण र अनुमानलाई दैनिक जीवनको उदाहरणबाट बुझाइदिनुहोस्।",
+      "TU exam का लागि चार्वाक र न्याय दर्शन तुलना गरिदिनुहोस्।",
+      "नीतिशास्त्रलाई Loksewa essay मा कसरी प्रयोग गर्ने?",
+      "RRM विद्यार्थीका लागि 30 दिनको दर्शनशास्त्र study plan बनाउनुहोस्।"
+    ]
+  },
+  "learning": {
+    "lessons": [
+      {
+        "id": "lesson-pramana",
+        "titleNe": "प्रमाण: सत्य ज्ञान कसरी पत्ता लगाउने?",
+        "titleEn": "Pramana: How valid knowledge is known",
+        "level": "Foundation",
+        "duration": "35 min",
+        "summaryNe": "प्रत्यक्ष, अनुमान, शब्द, उपमानजस्ता प्रमाणलाई नेपाली उदाहरण र exam answer pattern मा पढ्ने lesson।",
+        "summaryEn": "Study perception, inference, testimony, and comparison with Nepali examples and exam-answer structure.",
+        "objectives": ["प्रमाणका प्रकार छुट्याउने", "न्याय दर्शनसँग जोड्ने", "5-point TU answer लेख्ने"],
+        "keyTerms": ["प्रमाण", "प्रत्यक्ष", "अनुमान", "शब्द"]
+      },
+      {
+        "id": "lesson-charvaka-nyaya",
+        "titleNe": "चार्वाक र न्याय दर्शन तुलना",
+        "titleEn": "Charvaka and Nyaya comparison",
+        "level": "Exam-ready",
+        "duration": "45 min",
+        "summaryNe": "भौतिकवाद, तर्क, प्रमाण, आत्मा-जगत विचार, र आलोचनात्मक comparison।",
+        "summaryEn": "Materialism, logic, pramana, self/world positions, and critical comparison.",
+        "objectives": ["तुलनात्मक तालिका बनाउने", "मुख्य आलोचना लेख्ने", "short note तयार गर्ने"],
+        "keyTerms": ["भौतिकवाद", "न्याय", "प्रत्यक्षवाद", "तर्क"]
+      },
+      {
+        "id": "lesson-ethics-loksewa",
+        "titleNe": "नीतिशास्त्र र लोकसेवा उत्तर लेखन",
+        "titleEn": "Ethics and Loksewa answer writing",
+        "level": "Loksewa bridge",
+        "duration": "40 min",
+        "summaryNe": "कर्तव्य, सद्गुण, उपयोगिता, न्याय, नागरिक सेवा, र governance उत्तरमा ethics प्रयोग।",
+        "summaryEn": "Duty, virtue, utility, justice, public service, and using ethics in governance answers.",
+        "objectives": ["Ethics framework छान्ने", "case answer बनाउने", "interview example जोड्ने"],
+        "keyTerms": ["कर्तव्य", "सद्गुण", "न्याय", "सेवा"]
+      },
+      {
+        "id": "lesson-buddhist-vedanta",
+        "titleNe": "बौद्ध दर्शन र वेदान्त",
+        "titleEn": "Buddhist Philosophy and Vedanta",
+        "level": "Core tradition",
+        "duration": "50 min",
+        "summaryNe": "अनात्म, प्रतीत्यसमुत्पाद, ब्रह्म, आत्मा, मोक्ष, र नेपाली सांस्कृतिक सन्दर्भ।",
+        "summaryEn": "No-self, dependent origination, Brahman, Atman, liberation, and Nepali cultural context.",
+        "objectives": ["मुख्य सिद्धान्त बुझ्ने", "तुलना गर्ने", "आलोचनात्मक paragraph लेख्ने"],
+        "keyTerms": ["अनात्म", "प्रतीत्यसमुत्पाद", "ब्रह्म", "मोक्ष"]
+      },
+      {
+        "id": "lesson-western-foundations",
+        "titleNe": "Plato, Aristotle, Kant: Western foundation",
+        "titleEn": "Plato, Aristotle, Kant: Western foundation",
+        "level": "Core thinkers",
+        "duration": "55 min",
+        "summaryNe": "Forms, virtue, causality, duty, and knowledgeलाई TU answer format मा जोड्ने।",
+        "summaryEn": "Connect Forms, virtue, causality, duty, and knowledge to TU answer format.",
+        "objectives": ["तीन thinker छुट्याउने", "concept-based answer लेख्ने", "comparison answer बनाउने"],
+        "keyTerms": ["Forms", "Virtue", "Duty", "Knowledge"]
+      }
+    ],
+    "questionBank": [
+      {"id": "qb-pramana-short", "type": "Short answer", "questionNe": "प्रमाण भनेको के हो? न्याय दर्शनका प्रमाणहरू लेख्नुहोस्।", "questionEn": "What is Pramana? List the accepted pramanas in Nyaya.", "topic": "Pramana"},
+      {"id": "qb-ethics-essay", "type": "Essay", "questionNe": "नीतिशास्त्रलाई सार्वजनिक सेवासँग जोडेर विवेचना गर्नुहोस्।", "questionEn": "Discuss ethics in relation to public service.", "topic": "Ethics"},
+      {"id": "qb-charvaka-compare", "type": "Compare", "questionNe": "चार्वाक र न्याय दर्शनका ज्ञानमीमांसात्मक दृष्टिकोण तुलना गर्नुहोस्।", "questionEn": "Compare the epistemological positions of Charvaka and Nyaya.", "topic": "Indian Philosophy"}
+    ],
+    "mockTests": [
+      {"id": "mock-foundation-1", "titleNe": "Foundation Mock Test 1", "titleEn": "Foundation Mock Test 1", "minutes": 25, "topics": ["प्रमाण", "तत्त्वमीमांसा", "नीतिशास्त्र"]},
+      {"id": "mock-loksewa-ethics-1", "titleNe": "Loksewa Ethics Bridge Mock", "titleEn": "Loksewa Ethics Bridge Mock", "minutes": 30, "topics": ["Ethics", "Governance", "Essay"]}
+    ],
+    "resources": [
+      {"id": "res-fohss-syllabus", "kind": "Official", "title": "FoHSS 4 Yrs BA Syllabus", "url": "https://fohss.tu.edu.np/downloads?category=14", "note": "Official syllabus source."},
+      {"id": "res-rrm", "kind": "Official", "title": "RRM Campus Janakpur", "url": "https://rrmc.tu.edu.np/", "note": "Campus notices and programs."},
+      {"id": "res-psc", "kind": "Official", "title": "Lok Sewa Aayog Nepal", "url": "https://psc.gov.np/", "note": "PSC notices, publications, and forms."},
+      {"id": "res-sep", "kind": "Open reference", "title": "Stanford Encyclopedia of Philosophy", "url": "https://plato.stanford.edu/", "note": "Advanced open philosophy reference."},
+      {"id": "res-iep", "kind": "Open reference", "title": "Internet Encyclopedia of Philosophy", "url": "https://iep.utm.edu/", "note": "Readable open philosophy articles."},
+      {"id": "res-gutenberg-plato", "kind": "Public domain", "title": "Project Gutenberg: Plato", "url": "https://www.gutenberg.org/ebooks/author/93", "note": "Public-domain Plato texts."}
+    ],
+    "youtubeReferences": [
+      {"id": "yt-pramana", "topic": "Pramana Nyaya", "title": "Search: Nyaya Pramana lectures", "url": "https://www.youtube.com/results?search_query=Nyaya+Pramana+philosophy+lecture", "language": "English/Nepali/Hindi"},
+      {"id": "yt-indian-philosophy", "topic": "Indian Philosophy", "title": "Search: Indian Philosophy introduction", "url": "https://www.youtube.com/results?search_query=Indian+Philosophy+introduction+lecture", "language": "English/Nepali/Hindi"},
+      {"id": "yt-ethics", "topic": "Ethics Loksewa", "title": "Search: Ethics for public service", "url": "https://www.youtube.com/results?search_query=ethics+public+service+loksewa+lecture", "language": "English/Nepali"},
+      {"id": "yt-western", "topic": "Western Philosophy", "title": "Search: Plato Aristotle Kant basics", "url": "https://www.youtube.com/results?search_query=Plato+Aristotle+Kant+philosophy+basics", "language": "English"}
+    ]
+  }
+}

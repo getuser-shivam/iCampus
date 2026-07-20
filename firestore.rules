@@ -1,0 +1,110 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users/{userId}/state
+    // Document ID: learning
+    // Fields:
+    //   - version: number (optional, 1..10)
+    //   - uid: string (required, immutable owner uid)
+    //   - settings: map (optional, small language/compactMode settings)
+    //   - completedLessons: list (optional, <= 200 lesson ids)
+    //   - bookmarks: list (optional, <= 300 resource ids)
+    //   - notes: map (optional, <= 200 lesson-note entries)
+    //   - quizAttempts: list (optional, <= 300 attempt summaries)
+    //   - lastOpened: string (optional, <= 40 chars)
+    //   - updatedAt: string (optional ISO-like client timestamp, <= 40 chars)
+    //
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function uidUnchanged() {
+      return request.resource.data.uid is string &&
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return request.resource.data.uid == resource.data.uid;
+    }
+
+    function optionalString(field, maxSize) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is string &&
+          request.resource.data[field].size() <= maxSize);
+    }
+
+    function optionalNumber(field, minValue, maxValue) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is number &&
+          request.resource.data[field] >= minValue &&
+          request.resource.data[field] <= maxValue);
+    }
+
+    function optionalMap(field, maxSize) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is map &&
+          request.resource.data[field].keys().size() <= maxSize);
+    }
+
+    function optionalList(field, maxSize) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is list &&
+          request.resource.data[field].size() <= maxSize);
+    }
+
+    function isValidLearningState() {
+      return hasRequiredFields(['uid']) &&
+        hasOnlyAllowedFields([
+          'version',
+          'uid',
+          'settings',
+          'completedLessons',
+          'bookmarks',
+          'notes',
+          'quizAttempts',
+          'lastOpened',
+          'updatedAt'
+        ]) &&
+        uidUnchanged() &&
+        optionalNumber('version', 1, 10) &&
+        optionalMap('settings', 10) &&
+        optionalList('completedLessons', 200) &&
+        optionalList('bookmarks', 300) &&
+        optionalMap('notes', 200) &&
+        optionalList('quizAttempts', 300) &&
+        optionalString('lastOpened', 40) &&
+        optionalString('updatedAt', 40);
+    }
+
+    match /users/{userId}/state/learning {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidLearningState();
+      allow update: if isOwner(userId) && uidNotModified() && isValidLearningState();
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "893270238418",
+    "project_id": "kitab-53359",
+    "storage_bucket": "kitab-53359.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:893270238418:android:617b2298631683509e390b",
+        "android_client_info": {
+          "package_name": "np.edu.tu.icampus"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBF5M-HJvBsmCztP4b9QcrTXCyQcJvOu1Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,21 @@
+{
+  "title": "लोकसेवा तयारी",
+  "subtitle": "दर्शनशास्त्र, नीतिशास्त्र, reasoning, governance, and PSC links",
+  "sources": [
+    {"label": "Lok Sewa Aayog Nepal", "url": "https://psc.gov.np/", "note": "Official PSC portal."},
+    {"label": "PSC Publications", "url": "https://psc.gov.np/", "note": "Use the official portal for latest syllabus, ads, notices, and results."}
+  ],
+  "officialUpdates": [
+    {"date": "Live source", "title": "PSC official notices", "source": "PSC Nepal", "url": "https://psc.gov.np/", "relevance": "Verify deadlines, syllabus, advertisements, and results at the official PSC portal."}
+  ],
+  "tracks": [
+    {"id": "lok-ethics", "titleNe": "नीतिशास्त्र र सार्वजनिक सेवा", "titleEn": "Ethics and public service", "tasks": ["कर्तव्य/सद्गुण/उपयोगिता revise", "case answer लेख्ने", "AI grading प्रयोग गर्ने"]},
+    {"id": "lok-reasoning", "titleNe": "तर्क र Reasoning", "titleEn": "Logic and reasoning", "tasks": ["अनुमान अभ्यास", "fallacy चिन्ने", "daily reasoning set"]},
+    {"id": "lok-governance", "titleNe": "Governance र संविधान", "titleEn": "Governance and constitution", "tasks": ["current affairs नोट", "policy angle", "citizen service examples"]},
+    {"id": "lok-essay", "titleNe": "Essay/Interview उत्तर लेखन", "titleEn": "Essay and interview writing", "tasks": ["150-word outline", "ethical example", "Nepal context conclusion"]}
+  ],
+  "mockTests": [
+    {"id": "lok-mock-ethics", "titleNe": "Ethics Mini Mock", "titleEn": "Ethics Mini Mock", "minutes": 20, "topics": ["Ethics", "Public service", "Governance"]},
+    {"id": "lok-mock-reasoning", "titleNe": "Reasoning Mini Mock", "titleEn": "Reasoning Mini Mock", "minutes": 20, "topics": ["Inference", "Argument", "Fallacy"]}
+  ]
+}

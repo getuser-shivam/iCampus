@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "campus": {
+    "domain": "Campus HRM attendance",
+    "primaryData": "Attendance, calendar, profile, HRM reports",
+    "apiBase": "/api/campus",
+    "exportPath": "/export",
+    "sessionPath": "/session",
+    "auth": "Dedicated Campus HRM session; never Google Sign-in",
+    "requiresGoogleSignIn": false,
+    "ownership": "Campus HRM account mapping, not Firebase user data",
+    "note": "Attendance is fetched on demand through the Firebase-hosted campus gateway. HRM credentials are encrypted in a short-lived browser session token and are never stored in Firestore."
+  },
+  "learning": {
+    "domain": "CourseWork, Learning, Loksewa",
+    "primaryData": "Syllabus, lessons, resources, tests, notes, progress",
+    "apiBase": "/api/learning",
+    "catalogPath": "/data/coursework.json",
+    "loksewaPath": "/data/loksewa.json",
+    "aiPath": "/ai",
+    "youtubePath": "/youtube/references",
+    "firebasePath": "users/{uid}/state/learning",
+    "ownership": "Public catalog plus private per-user progress",
+    "note": "Learning state is stored in Firebase. AI and generated study tools use the authenticated Learning API, never the Campus HRM gateway."
+  }
+}

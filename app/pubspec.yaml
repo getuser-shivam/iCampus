@@ -1,0 +1,6 @@
+name: icampus_app
+description: iCampus Dart UI, Firebase learning sync, and a development-only HRM proxy.
+version: 1.0.0
+
+environment:
+  sdk: ^3.11.0

@@ -1,0 +1,9 @@
+{
+  "name": "iCampus",
+  "short_name": "iCampus",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f7fb",
+  "theme_color": "#24408e",
+  "description": "Secure campus attendance, Darshan Shastra coursework, and Loksewa learning for RRM Campus Janakpur."
+}
