@@ -18,6 +18,8 @@ Map<String, dynamic> _endpoints = {};
 Map<String, dynamic> _officialNotices = {};
 Map<String, dynamic> _firebaseUser = {};
 String _activeTab = 'start';
+String _learningView = 'lessons';
+String _openLessonId = '';
 String _officialNoticeSearch = '';
 String _officialNoticeSource = 'all';
 String _campusSyncStatus = 'Campus attendance endpoint pending';
@@ -130,8 +132,11 @@ String _normalizeTab(String tab) {
 
 String get _activeWorkspace => switch (_activeTab) {
   'start' => 'start',
-  'campus' || 'campus-setup' || 'campus-profile' || 'attendance' || 'official' =>
-    'campus',
+  'campus' ||
+  'campus-setup' ||
+  'campus-profile' ||
+  'attendance' ||
+  'official' => 'campus',
   _ => 'course',
 };
 
@@ -143,7 +148,9 @@ void _openActiveRoute() {
     ]).then((_) {});
   } else if (_activeTab == 'official') {
     _noticeStartup ??= _loadNoticeCatalog();
-  } else if (_activeWorkspace == 'campus' && !_campusSessionChecked && !_campusLoading) {
+  } else if (_activeWorkspace == 'campus' &&
+      !_campusSessionChecked &&
+      !_campusLoading) {
     unawaited(_refreshCampus());
   }
   _render();
@@ -152,7 +159,7 @@ void _openActiveRoute() {
 Future<void> _loadCatalog() async {
   try {
     final results = await Future.wait([
-      _loadStaticJson('/data/coursework.json?v=20261209-erp-split'),
+      _loadStaticJson('/data/coursework.json?v=20261209-study-studio-v2'),
       _loadStaticJson('/data/loksewa.json?v=20261209-erp-split'),
       _loadStaticJson('/data/endpoints.json?v=20261209-erp-split'),
     ]);
@@ -163,18 +170,24 @@ Future<void> _loadCatalog() async {
     unawaited(_checkLearningService());
   } catch (_) {
     if (_activeWorkspace == 'course') {
-      _setStatus('Some study materials could not be loaded. Reload to retry.', true);
+      _setStatus(
+        'Some study materials could not be loaded. Reload to retry.',
+        true,
+      );
     }
   }
 }
 
 Future<void> _loadNoticeCatalog() async {
   try {
-    _officialNotices = await _loadStaticJson('/data/official_notices.json?v=20261209-erp-split');
+    _officialNotices = await _loadStaticJson(
+      '/data/official_notices.json?v=20261209-erp-split',
+    );
     if (_activeTab == 'official') _render();
   } catch (_) {
     _noticeStartup = null;
-    if (_activeTab == 'official') _setStatus('The notice catalog could not be loaded.', true);
+    if (_activeTab == 'official')
+      _setStatus('The notice catalog could not be loaded.', true);
   }
 }
 
@@ -295,7 +308,8 @@ Future<void> _refreshCampus() async {
   try {
     if (_hasNativeCampusBridge() && !_hasCampusSession()) {
       final state = _asMap(jsonDecode(await _nativeCampusRequest('status')));
-      if (state['ok'] != true) throw const _CampusAccessError('Campus is unavailable. Try again.');
+      if (state['ok'] != true)
+        throw const _CampusAccessError('Campus is unavailable. Try again.');
       if (revision != _campusRevision) return;
       if (state['signedIn'] == true || state['remembered'] == true) {
         _campusSession = 'native-phone';
@@ -318,7 +332,8 @@ Future<void> _refreshCampus() async {
     }
   } catch (_) {
     if (revision == _campusRevision) {
-      _campusError = 'Campus HRM could not respond. Check your connection and try again.';
+      _campusError =
+          'Campus HRM could not respond. Check your connection and try again.';
     }
   } finally {
     if (_campusRevision == revision) {
@@ -335,7 +350,9 @@ Future<void> _loadCampusDomainFromCampusEndpoint(int revision) async {
   final report = _asMap(jsonDecode(await _campusGet(_exportUrl())));
   if (revision != _campusRevision) return;
   if (report['profile'] == null || report['attendanceReport'] == null) {
-    throw const _CampusAccessError('Campus HRM returned an incomplete report. Try again.');
+    throw const _CampusAccessError(
+      'Campus HRM returned an incomplete report. Try again.',
+    );
   }
   _data = report;
   _campusNeedsSetup = false;
@@ -697,7 +714,9 @@ void _render() {
   if (title != null) title.text = _titleFor(_activeTab);
   final scope = querySelector('#workspaceScope');
   if (scope != null) {
-    scope.text = workspace == 'campus' ? 'Campus / RRM Janakpur' : 'Course / iCampus';
+    scope.text = workspace == 'campus'
+        ? 'Campus / RRM Janakpur'
+        : 'Course / iCampus';
   }
 
   _setContent(switch (_activeTab) {
@@ -790,7 +809,11 @@ String _domainStatus() {
     case 'campus':
     case 'attendance':
     case 'campus-profile':
-      return _data.isEmpty ? '' : _campusLoading ? 'Refreshing Campus HRM…' : _campusError;
+      return _data.isEmpty
+          ? ''
+          : _campusLoading
+          ? 'Refreshing Campus HRM…'
+          : _campusError;
     case 'settings':
       return _learningSyncStatus;
     default:
@@ -939,6 +962,10 @@ String _renderLearning() {
   final completed = _stateList('completedLessons').toSet();
   final bookmarks = _stateList('bookmarks').toSet();
   final notes = _asMap(_learningState['notes']);
+  final completedCount = lessons
+      .map((lesson) => '${_asMap(lesson)['id']}')
+      .where(completed.contains)
+      .length;
 
   return '''
     <section class="sub-hero">
@@ -949,53 +976,93 @@ String _renderLearning() {
       <button class="primary generate-test" data-topic="दर्शनशास्त्र Foundation" type="button">${_t('अभ्यास सुरु गर्नुहोस्', 'Start practice')}</button>
     </section>
 
-    <div class="topic-row">
-      ${['प्रमाण', 'न्याय', 'चार्वाक', 'नीतिशास्त्र', 'बौद्ध', 'वेदान्त', 'Kant', 'Loksewa'].map((topic) => '<button class="topic-chip generate-test" data-topic="${_attr(topic)}" type="button">${_h(topic)}</button>').join()}
+    <div class="learning-tabs" role="tablist" aria-label="Study Studio sections">
+      ${_learningTab('lessons', _t('पाठ', 'Lessons'))}
+      ${_learningTab('practice', _t('अभ्यास', 'Practice'))}
+      ${_learningTab('library', _t('पुस्तकालय', 'Library'))}
     </div>
 
-    <div class="lesson-grid">
-      ${lessons.map((lesson) {
+    <section class="learning-view" data-learning-view="lessons" role="tabpanel" ${_learningView == 'lessons' ? '' : 'hidden'}>
+      <div class="learning-progress">
+        <div><strong>${_t('पाठ्यक्रम प्रगति', 'Course progress')}</strong><span>$completedCount / ${lessons.length} ${_t('पाठ पूरा', 'lessons complete')}</span></div>
+        <progress max="${lessons.length}" value="$completedCount" aria-label="Course lesson progress"></progress>
+      </div>
+      <div class="lesson-grid">
+        ${lessons.map((lesson) {
     final item = _asMap(lesson);
     final id = '${item['id']}';
     return _lessonCard(item, completed.contains(id), bookmarks.contains(id), notes[id]);
   }).join()}
-    </div>
+      </div>
+    </section>
 
-    <div class="grid two">
+    <section class="learning-view" data-learning-view="practice" role="tabpanel" ${_learningView == 'practice' ? '' : 'hidden'}>
       <div class="panel">
-        <h2>${_t('Question bank', 'Question bank')}</h2>
-        <div class="card-list">
-          ${questionBank.map(_questionCard).join()}
+        <h2>${_t('विषय छान्नुहोस्', 'Choose a topic')}</h2>
+        <div class="topic-row">
+          ${['प्रमाण', 'न्याय', 'चार्वाक', 'नीतिशास्त्र', 'बौद्ध', 'वेदान्त', 'Kant', 'Loksewa'].map((topic) => '<button class="topic-chip generate-test" data-topic="${_attr(topic)}" type="button">${_h(topic)}</button>').join()}
         </div>
       </div>
-      <div class="panel">
-        <h2>${_t('Mock tests', 'Mock tests')}</h2>
-        <div class="card-list">
-          ${mockTests.map(_mockCard).join()}
+      <div id="testResult" class="panel ai-answer light" aria-live="polite">
+        <h2>${_t('अभ्यास', 'Practice')}</h2>
+        <p>${_t('विषय छान्नुहोस् वा test सुरु गर्नुहोस्।', 'Choose a topic or open a mock test to begin.')}</p>
+      </div>
+      <div class="practice-history">${_practiceHistoryHtml()}</div>
+      <div class="grid two">
+        <div class="panel">
+          <h2>${_t('Question bank', 'Question bank')}</h2>
+          <div class="card-list">
+            ${questionBank.map(_questionCard).join()}
+          </div>
+        </div>
+        <div class="panel">
+          <h2>${_t('Mock tests', 'Mock tests')}</h2>
+          <div class="card-list">
+            ${mockTests.map(_mockCard).join()}
+          </div>
         </div>
       </div>
-    </div>
+    </section>
 
-    <div class="grid two">
-      <div class="panel">
-        <h2>${_t('Books and references', 'Books and references')}</h2>
-        <div class="resource-list">
-          ${resources.map((item) => _resourceCard(item, bookmarks.contains('${_asMap(item)['id']}'))).join()}
+    <section class="learning-view" data-learning-view="library" role="tabpanel" ${_learningView == 'library' ? '' : 'hidden'}>
+      <div class="grid two">
+        <div class="panel">
+          <h2>${_t('Books and references', 'Books and references')}</h2>
+          <div class="resource-list">
+            ${resources.map((item) => _resourceCard(item, bookmarks.contains('${_asMap(item)['id']}'))).join()}
+          </div>
+        </div>
+        <div class="panel">
+          <h2>${_t('YouTube references', 'YouTube references')}</h2>
+          <div class="resource-list">
+            ${youtube.map(_youtubeCard).join()}
+          </div>
         </div>
       </div>
-      <div class="panel">
-        <h2>${_t('YouTube references', 'YouTube references')}</h2>
-        <div class="resource-list">
-          ${youtube.map(_youtubeCard).join()}
-        </div>
-      </div>
-    </div>
-
-    <div class="panel">
-      <h2>${_t('अभ्यास', 'Practice')}</h2>
-      <div id="testResult" class="ai-answer light" aria-live="polite">${_t('अभ्यास सुरु गर्न विषय छान्नुहोस्।', 'Choose a topic to open practice questions.')}</div>
-    </div>
+    </section>
   ''';
+}
+
+String _learningTab(String view, String label) =>
+    '''
+  <button class="secondary learning-tab ${_learningView == view ? 'active' : ''}" data-learning-tab="$view" role="tab" aria-selected="${_learningView == view}" type="button">${_h(label)}</button>
+''';
+
+void _showLearningView(String view) {
+  if (!{'lessons', 'practice', 'library'}.contains(view)) return;
+  _learningView = view;
+  for (final panel in querySelectorAll('.learning-view')) {
+    if (panel.getAttribute('data-learning-view') == view) {
+      panel.removeAttribute('hidden');
+    } else {
+      panel.setAttribute('hidden', '');
+    }
+  }
+  for (final tab in querySelectorAll('.learning-tab')) {
+    final active = tab.getAttribute('data-learning-tab') == view;
+    tab.classes.toggle('active', active);
+    tab.setAttribute('aria-selected', '$active');
+  }
 }
 
 String _renderLoksewa() {
@@ -1214,14 +1281,27 @@ String _lessonCard(
 ) {
   final id = '${item['id']}';
   final noteText = '${note ?? ''}';
+  final readerOpen = _openLessonId == id;
+  final readings = _asList(item['reading']).map((value) {
+    final section = _asMap(value);
+    return '''<section class="reading-section">
+      <h4>${_t(section['headingNe'], section['headingEn'])}</h4>
+      <p>${_t(section['bodyNe'], section['bodyEn'])}</p>
+    </section>''';
+  }).join();
   return '''
-    <article class="lesson-card ${completed ? 'done' : ''}">
+    <article class="lesson-card ${completed ? 'done' : ''} ${readerOpen ? 'reading-open' : ''}" id="lesson-$id">
       <div class="lesson-top">
         <span>${_h(item['level'])} / ${_h(item['duration'])}</span>
         <button class="icon-btn bookmark-btn ${bookmarked ? 'active' : ''}" data-bookmark="$id" type="button" title="Bookmark">★</button>
       </div>
       <h3>${_t(item['titleNe'], item['titleEn'])}</h3>
       <p>${_t(item['summaryNe'], item['summaryEn'])}</p>
+      <details class="lesson-reader" id="reader-$id" ${readerOpen ? 'open' : ''}>
+        <summary>${_t('पाठ पढ्नुहोस्', 'Read the lesson')}</summary>
+        <div class="lesson-reading">$readings</div>
+        ${item['sourceUrl'] == null ? '' : '<a class="reading-source" href="${_attr(item['sourceUrl'])}" target="_blank" rel="noopener">${_t('सन्दर्भ: ', 'Reference: ')}${_h(item['sourceLabel'] ?? item['sourceUrl'])}</a>'}
+      </details>
       <div class="chips">
         ${_asList(item['keyTerms']).map((term) => '<span>${_h(term)}</span>').join()}
       </div>
@@ -1247,6 +1327,18 @@ String _questionCard(dynamic value) {
       <button class="secondary generate-test" data-topic="${_attr(item['topic'])}" type="button">${_t('Practice', 'Practice')}</button>
     </article>
   ''';
+}
+
+String _attemptCard(dynamic value) {
+  final attempt = _asMap(value);
+  final score = attempt['score'];
+  final detail = score == null
+      ? _t('आत्ममूल्याङ्कनसहित पूरा', 'Completed · self-review')
+      : '${_t('अङ्क', 'Score')} $score% · ${attempt['correct'] ?? 0}/${attempt['graded'] ?? 0}';
+  return '''<article class="attempt-card">
+    <div><strong>${_h(attempt['title'] ?? attempt['topic'] ?? 'Practice')}</strong><span>${_h(attempt['topic'] ?? '')}</span></div>
+    <b>${_h(detail)}</b>
+  </article>''';
 }
 
 String _mockCard(dynamic value) {
@@ -1346,6 +1438,24 @@ void _attachPageActions() {
       _navigate(element.getAttribute('data-go') ?? 'dashboard');
     });
   });
+  querySelectorAll('.learning-tab').forEach((element) {
+    element.onClick.listen((_) {
+      _showLearningView(element.getAttribute('data-learning-tab') ?? 'lessons');
+    });
+  });
+  querySelectorAll('.continue-lesson').forEach((element) {
+    element.onClick.listen((_) {
+      final id = element.getAttribute('data-lesson') ?? '';
+      _openLessonId = id;
+      _navigate('learning');
+      Timer.run(() {
+        final reader = querySelector('#reader-$id');
+        reader?.setAttribute('open', '');
+        reader?.parent?.classes.add('reading-open');
+        querySelector('#lesson-$id')?.scrollIntoView();
+      });
+    });
+  });
 
   querySelector(
     '#downloadJson',
@@ -1360,6 +1470,22 @@ void _attachPageActions() {
         'completedLessons',
         element.getAttribute('data-lesson') ?? '',
       );
+    });
+  });
+  querySelectorAll('.lesson-reader').forEach((element) {
+    element.querySelector('summary')?.onClick.listen((_) {
+      Timer.run(() {
+        final card = element.parent;
+        if (element.hasAttribute('open')) {
+          _openLessonId = element.id.replaceFirst('reader-', '');
+          card?.classes.add('reading-open');
+        } else {
+          if (_openLessonId == element.id.replaceFirst('reader-', '')) {
+            _openLessonId = '';
+          }
+          card?.classes.remove('reading-open');
+        }
+      });
     });
   });
   _attachBookmarks();
@@ -1394,6 +1520,7 @@ void _attachPageActions() {
           element.getAttribute('data-topic') ??
           (querySelector('#testTopic') as InputElement?)?.value ??
           'दर्शनशास्त्र';
+      if (_activeTab == 'learning') _showLearningView('practice');
       _generateTest(topic);
     });
   });
@@ -1582,37 +1709,207 @@ Future<void> _generateTest(String topic) async {
     _testHtml(test),
     treeSanitizer: NodeTreeSanitizer.trusted,
   );
+  final form = output.querySelector('#practiceForm') as FormElement?;
+  form?.onSubmit.listen((event) {
+    event.preventDefault();
+    _submitPractice(form, test, topic);
+  });
+}
+
+Map<String, dynamic> _practiceFromCatalog(String topic) {
+  final bank = _entries(_learningCatalog()['practiceQuestions']).toList();
+  final term = topic.toLowerCase();
+  final matching = bank.where((entry) {
+    final tags = _asList(entry['topics']).join(' ').toLowerCase();
+    return term.isNotEmpty &&
+        tags
+            .split(RegExp(r'\s+'))
+            .where((tag) => tag.length > 1)
+            .any((tag) => term.contains(tag) || tag.contains(term));
+  }).toList();
+  final questions = <Map<String, dynamic>>[...matching.take(5)];
+  final includedGroups = questions
+      .map((entry) => _asList(entry['topics']).firstOrNull)
+      .whereType<String>()
+      .toSet();
+  for (final entry in bank) {
+    if (questions.length >= 5) break;
+    final group = _asList(entry['topics']).firstOrNull;
+    if (questions.any((item) => item['id'] == entry['id']) ||
+        group is! String ||
+        includedGroups.contains(group))
+      continue;
+    questions.add(entry);
+    includedGroups.add(group);
+  }
+  for (final entry in bank) {
+    if (questions.length >= 5) break;
+    if (!questions.any((item) => item['id'] == entry['id']))
+      questions.add(entry);
+  }
+  return {
+    'title': '${_headline(topic, topic)} ${_t('अभ्यास', 'practice')}',
+    'instructions': _t(
+      'सबै प्रश्नको उत्तर छानेपछि test बुझाउनुहोस्। परिणाममा सही उत्तर र कारण देखाइनेछ।',
+      'Choose an answer for every question and submit. You will see the correct answer and why.',
+    ),
+    'questions': [
+      for (final entry in questions)
+        {
+          'id': entry['id'],
+          'question': _t(entry['questionNe'], entry['questionEn']),
+          'optionsNe': entry['optionsNe'],
+          'optionsEn': entry['optionsEn'],
+          'answerIndex': entry['answerIndex'],
+          'explanation': _t(entry['explanationNe'], entry['explanationEn']),
+        },
+    ],
+  };
+}
+
+List<String> _practiceOptions(Map<String, dynamic> question) {
+  final nepali = _asList(question['optionsNe']);
+  final english = _asList(question['optionsEn']);
+  if (nepali.isNotEmpty || english.isNotEmpty) {
+    final length = nepali.length > english.length
+        ? nepali.length
+        : english.length;
+    return [
+      for (var index = 0; index < length; index++)
+        _t(
+          index < nepali.length ? nepali[index] : null,
+          index < english.length ? english[index] : null,
+        ),
+    ];
+  }
+  return _asList(question['options']).map((option) => '$option').toList();
+}
+
+int? _correctOptionIndex(Map<String, dynamic> question, List<String> options) {
+  final rawIndex = question['answerIndex'] ?? question['correctIndex'];
+  if (rawIndex is num &&
+      rawIndex.toInt() >= 0 &&
+      rawIndex.toInt() < options.length) {
+    return rawIndex.toInt();
+  }
+  final answer = '${question['answer'] ?? ''}'.trim().toLowerCase();
+  if (answer.isEmpty) return null;
+  final originalOptions = [
+    ..._asList(question['optionsEn']),
+    ..._asList(question['optionsNe']),
+  ].map((option) => '$option'.trim().toLowerCase()).toList();
+  final originalIndex = originalOptions.indexOf(answer);
+  if (originalIndex >= 0) {
+    final localizedCount = _asList(question['optionsEn']).length;
+    return originalIndex >= localizedCount
+        ? originalIndex - localizedCount
+        : originalIndex;
+  }
+  final letterIndex = 'abcd'.indexOf(answer);
+  if (letterIndex >= 0 && letterIndex < options.length) return letterIndex;
+  final match = options.indexWhere(
+    (option) => option.trim().toLowerCase() == answer,
+  );
+  return match < 0 ? null : match;
+}
+
+Future<void> _submitPractice(
+  FormElement form,
+  Map<String, dynamic> test,
+  String topic,
+) async {
+  if (!form.reportValidity()) return;
+  final questions = _asList(test['questions']).map(_asMap).toList();
+  var graded = 0;
+  var correct = 0;
+  var shortCount = 0;
+  final review = <String>[];
+  for (var index = 0; index < questions.length; index++) {
+    final question = questions[index];
+    final options = _practiceOptions(question);
+    final selected =
+        form.querySelector('input[name="answer-$index"]:checked')
+            as InputElement?;
+    if (options.isNotEmpty) {
+      final selectedIndex = int.tryParse(selected?.value ?? '');
+      final answerIndex = _correctOptionIndex(question, options);
+      final isCorrect = answerIndex != null && answerIndex == selectedIndex;
+      if (answerIndex != null) {
+        graded++;
+        if (isCorrect) correct++;
+        review.add(
+          '''<section class="review-question ${isCorrect ? 'is-correct' : 'is-wrong'}">
+          <strong>${index + 1}. ${_h(question['question'] ?? question['questionEn'] ?? '')}</strong>
+          <p>${isCorrect ? _t('सही उत्तर', 'Correct') : _t('तपाईंको उत्तर', 'Your answer')}: ${_h(selectedIndex == null ? '—' : options[selectedIndex])}</p>
+          <p><b>${_t('सही उत्तर', 'Correct answer')}:</b> ${_h(options[answerIndex])}</p>
+          <p>${_h(question['explanation'] ?? '')}</p>
+        </section>''',
+        );
+      } else {
+        review.add('''<section class="review-question">
+          <strong>${index + 1}. ${_h(question['question'] ?? question['questionEn'] ?? '')}</strong>
+          <p>${_t('आफ्नो छनोट', 'Your choice')}: ${_h(selectedIndex == null ? '—' : options[selectedIndex])}</p>
+          ${question['answer'] == null ? '<p>${_t('यस प्रश्नको उत्तर-कुञ्जी उपलब्ध छैन; पढाइसँग तुलना गरेर आत्ममूल्याङ्कन गर्नुहोस्।', 'No answer key is available; compare your response with the reading.')}</p>' : '<p>${_t('सन्दर्भ उत्तर', 'Reference answer')}: ${_h(question['answer'])}</p>'}
+          <p>${_h(question['explanation'] ?? '')}</p>
+        </section>''');
+      }
+    } else {
+      shortCount++;
+      final response =
+          (form.querySelector('[name="written-$index"]') as TextAreaElement?)
+              ?.value ??
+          '';
+      review.add('''<section class="review-question self-review">
+        <strong>${index + 1}. ${_h(question['question'] ?? question['questionEn'] ?? '')}</strong>
+        <p><b>${_t('तपाईंको उत्तर', 'Your response')}</b></p><p>${_h(response)}</p>
+        ${_asList(question['rubric']).isEmpty ? '' : '<h4>${_t('आत्ममूल्याङ्कन', 'Self-review checklist')}</h4><ul>${_asList(question['rubric']).map((point) => '<li>${_h(point)}</li>').join()}</ul>'}
+        ${question['answer'] == null ? '' : '<details><summary>${_t('सन्दर्भ उत्तर', 'Reference answer')}</summary><p>${_h(question['answer'])}</p></details>'}
+      </section>''');
+    }
+  }
+
+  final score = graded == 0 ? null : (correct * 100 / graded).round();
+  final title = '${test['title'] ?? '${_headline(topic, topic)} practice'}';
   final attempts = _asList(_learningState['quizAttempts']);
-  attempts.add({'topic': topic, 'createdAt': DateTime.now().toIso8601String()});
+  attempts.add({
+    'topic': topic,
+    'title': title,
+    'score': score,
+    'correct': correct,
+    'graded': graded,
+    'shortCount': shortCount,
+    'createdAt': DateTime.now().toIso8601String(),
+  });
   _learningState['quizAttempts'] = attempts.length > 300
       ? attempts.sublist(attempts.length - 300)
       : attempts;
   await _saveLearningState(renderAfter: false);
+  querySelector('.practice-history')?.setInnerHtml(
+    _practiceHistoryHtml(),
+    treeSanitizer: NodeTreeSanitizer.trusted,
+  );
+  final result = querySelector('#testResult');
+  if (result == null) return;
+  result.setInnerHtml('''
+    <div class="test-score">
+      <div><span>${_t('Test дууссан', 'Test completed')}</span><strong>${score == null ? _t('आत्ममूल्याङ्कन', 'Self-review') : '$score%'}</strong></div>
+      <p>${graded == 0 ? _t('यो test मा स्वचालित रूपमा जाँचिने प्रश्न थिएन।', 'This test had no automatically scored questions.') : '${_t('सही', 'Correct')}: $correct / $graded'}</p>
+      ${shortCount == 0 ? '' : '<p>${_t('लिखित उत्तर', 'Written responses')}: $shortCount · ${_t('रुब्रिकसँग समीक्षा गर्नुहोस्', 'review against the rubric')}</p>'}
+    </div>
+    <h3>${_t('उत्तर समीक्षा', 'Answer review')}</h3>
+    ${review.join()}
+    <button class="secondary" id="retryPractice" type="button">${_t('फेरि अभ्यास', 'Try another set')}</button>
+  ''', treeSanitizer: NodeTreeSanitizer.trusted);
+  querySelector('#retryPractice')?.onClick.listen((_) => _generateTest(topic));
+  if (_activeTab == 'dashboard') _render();
 }
 
-Map<String, dynamic> _practiceFromCatalog(String topic) {
-  final bank = _entries(_learningCatalog()['questionBank']).toList();
-  final term = topic.toLowerCase();
-  final matching = bank.where((entry) {
-    final tags = [
-      entry['topic'],
-      entry['questionEn'],
-      entry['questionNe'],
-    ].join(' ').toLowerCase();
-    return term.isNotEmpty &&
-        (tags.contains(term) ||
-            term.contains('${entry['topic']}'.toLowerCase()));
-  });
-  final prompts = matching.isNotEmpty ? matching : bank;
-  return {
-    'title': matching.isNotEmpty ? '$topic practice' : 'Philosophy practice',
-    'instructions':
-        'Use the bundled question bank. Write your answers and compare them with the lesson readings.',
-    'questions': [
-      for (final entry in prompts)
-        {'question': _t(entry['questionNe'], entry['questionEn'])},
-    ],
-  };
+String _practiceHistoryHtml() {
+  final attempts = _asList(_learningState['quizAttempts']).reversed.take(3);
+  return '''
+    <h3>${_t('पछिल्ला प्रयास', 'Recent attempts')}</h3>
+    ${attempts.isEmpty ? '<p class="muted">${_t('अहिलेसम्म कुनै test पूरा भएको छैन।', 'Completed tests will appear here.')}</p>' : '<div class="attempt-list">${attempts.map(_attemptCard).join()}</div>'}
+  ''';
 }
 
 Future<void> _gradeAnswer() async {
@@ -1650,18 +1947,23 @@ String _testHtml(Map<String, dynamic> test) {
   return '''
     <h3>${_h(test['title'] ?? 'Practice Test')}</h3>
     <p>${_h(test['instructions'] ?? '')}</p>
-    ${questions.asMap().entries.map((entry) {
-    final item = _asMap(entry.value);
-    final options = _asList(item['options']);
-    return '''
-        <div class="test-question">
-          <strong>${entry.key + 1}. ${_h(item['question'])}</strong>
-          ${options.isEmpty ? '' : '<ul>${options.map((option) => '<li>${_h(option)}</li>').join()}</ul>'}
-          ${item['answer'] == null ? '' : '<details><summary>Show answer</summary><p>${_h(item['answer'])}</p><p>${_h(item['explanation'])}</p></details>'}
-          ${_asList(item['rubric']).isEmpty ? '' : '<details><summary>Self-assessment checklist</summary><ul>${_asList(item['rubric']).map((point) => '<li>${_h(point)}</li>').join()}</ul></details>'}
-        </div>
-      ''';
-  }).join()}
+    ${questions.isEmpty ? '<p>${_t('यस विषयका प्रश्न उपलब्ध छैनन्।', 'No questions are available for this topic.')}</p>' : '''
+      <form id="practiceForm" class="practice-form">
+        ${questions.asMap().entries.map((entry) {
+          final index = entry.key;
+          final item = _asMap(entry.value);
+          final questionText = item['question'] ?? _t(item['questionNe'], item['questionEn']);
+          final options = _practiceOptions(item);
+          return '''
+          <fieldset class="test-question">
+            <legend>${index + 1}. ${_h(questionText)}</legend>
+            ${options.isEmpty ? '<label class="written-answer">${_t('तपाईंको उत्तर', 'Your answer')}<textarea name="written-$index" rows="5" required></textarea></label>' : '<div class="answer-options">${options.asMap().entries.map((option) => '<label class="answer-option"><input type="radio" name="answer-$index" value="${option.key}" required><span>${_h(option.value)}</span></label>').join()}</div>'}
+          </fieldset>
+        ''';
+        }).join()}
+        <button class="primary" type="submit">${_t('उत्तर बुझाउनुहोस्', 'Submit answers')}</button>
+      </form>
+    '''}
   ''';
 }
 

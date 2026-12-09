@@ -23,10 +23,11 @@ This is the staged product plan. Current implementation and blockers are listed 
 ## Milestone 3: Learning content and AI
 
 - [x] Bundle initial TU Philosophy/Darshan Shastra, Loksewa, official links, and local study/planner features.
+- [x] Add a local-first lesson-to-test loop: bilingual reading, tagged MCQs, answer explanations, submission scoring, persisted attempt history, and dashboard resume to the next lesson.
 - [ ] Review and align every lesson and question against the current official TU syllabus; add Nepali translations with academic review.
 - [ ] Build a source-indexed book/reference shelf using open-licensed content or official links; attach provenance and license.
 - [ ] Deploy and test AI ask, translation, test generation, and grading with authenticated calls, quota handling, safe fallbacks, and visible citations.
-- [ ] Add editable mock-test sessions, saved answers and results, and reliable resume behavior.
+- [ ] Add timed/editable mock-test sessions, written-answer drafts, and reliable resume/review behavior for unfinished attempts.
 - [ ] Review accessibility, Devanagari fonts, screen-reader semantics, offline mode, and responsive layouts.
 
 ## Milestone 4: CRM/ERP discovery with RRM

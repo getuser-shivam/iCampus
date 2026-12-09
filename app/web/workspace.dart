@@ -370,12 +370,14 @@ String _workspaceEmpty(String title, String detail) =>
 ''';
 
 String _courseAccountStrip() {
-  final title = _firebaseUser.isEmpty ? 'Connect your learning account' : 'Learning account connected';
+  final title = _firebaseUser.isEmpty
+      ? 'Connect your learning account'
+      : 'Learning account connected';
   final detail = _authLoading
       ? 'Restoring your Google account…'
       : (_firebaseUser.isEmpty
-          ? 'Use Google for class access and to sync progress across your devices. Campus HRM uses a different login.'
-          : '${_firebaseUser['displayName'] ?? _firebaseUser['email']} · ${_learningSyncStatus}');
+            ? 'Use Google for class access and to sync progress across your devices. Campus HRM uses a different login.'
+            : '${_firebaseUser['displayName'] ?? _firebaseUser['email']} · ${_learningSyncStatus}');
   return '''
     <section class="course-account-strip">
       <span class="nav-icon account-strip-icon" aria-hidden="true">school</span>
@@ -789,15 +791,22 @@ String _renderResources() {
 }
 
 String _renderDashboard() {
-  final firstName =
-      '${_firebaseUser['displayName'] ?? ''}'
-          .trim()
-          .split(RegExp(r'\s+'))
-          .first;
+  final firstName = '${_firebaseUser['displayName'] ?? ''}'
+      .trim()
+      .split(RegExp(r'\s+'))
+      .first;
   final displayName = firstName.isEmpty ? '' : ', $firstName';
   final completed = _stateList(
     'completedLessons',
   ).where((id) => _entries(_lessons()).any((item) => item['id'] == id)).length;
+  final lessonItems = _entries(_lessons()).toList();
+  final completedIds = _stateList('completedLessons').toSet();
+  final unfinished = lessonItems
+      .where((lesson) => !completedIds.contains(lesson['id']))
+      .toList();
+  final nextLesson = unfinished.isEmpty ? null : unfinished.first;
+  final attempts = _asList(_learningState['quizAttempts']).reversed.toList();
+  final latestAttempt = attempts.isEmpty ? null : _asMap(attempts.first);
   final now = DateTime.now();
   final upcoming = _scheduledItems
       .where((item) => DateTime.parse('${item['dueAt']}').isAfter(now))
@@ -817,6 +826,26 @@ String _renderDashboard() {
       ${_metric(_isLecturer ? 'Teaching' : 'My classes', _classes.length, '')}
       ${_metric('Lessons complete', '$completed / ${_lessons().length}', 'present')}
       ${_metric(_isLecturer ? 'To grade' : 'Saved resources', _isLecturer ? _submissions.where((item) => item['gradedAt'] == null).length : _stateList('bookmarks').length, '')}
+    </div>
+    <div class="grid two study-next-row">
+      <section class="panel continue-panel">
+        <p class="workspace-kicker">STUDY STUDIO</p>
+        <h2>${nextLesson == null ? 'All lessons completed' : 'Continue your course'}</h2>
+        ${nextLesson == null ? '<p class="muted">Revisit a lesson or start another practice set.</p><button class="primary nav-jump" data-go="learning" type="button">Open Study Studio</button>' : '''
+          <p>${_h(_headline(nextLesson['titleNe'], nextLesson['titleEn']))}</p>
+          <button class="primary continue-lesson" data-lesson="${_attr(nextLesson['id'])}" type="button">Read next lesson</button>
+        '''}
+        <span class="muted">$completed of ${lessonItems.length} lessons complete</span>
+      </section>
+      <section class="panel recent-practice-panel">
+        <p class="workspace-kicker">PRACTICE</p>
+        <h2>Latest test</h2>
+        ${latestAttempt == null ? '<p class="muted">Your completed practice sets and scores will appear here.</p>' : '''
+          <p><strong>${_h(latestAttempt['title'] ?? latestAttempt['topic'] ?? 'Practice')}</strong></p>
+          <p>${latestAttempt['score'] == null ? 'Completed · self-review' : 'Score ${_h(latestAttempt['score'])}% · ${_h(latestAttempt['correct'] ?? 0)}/${_h(latestAttempt['graded'] ?? 0)} correct'}</p>
+        '''}
+        <button class="secondary nav-jump" data-go="learning" type="button">Open practice</button>
+      </section>
     </div>
     <div class="grid two">
       <section class="panel workspace-section"><div class="section-head"><h2>Coming up</h2>${_workspaceJump('planner', 'Open planner')}</div>
