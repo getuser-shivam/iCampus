@@ -196,7 +196,9 @@ Future<void> _refreshOfficialNoticeFeed() async {
           ),
         'checkedAt': payload['checkedAt'] ?? DateTime.now().toIso8601String(),
       };
-      feedback = 'Official campus and TU notice feeds refreshed.';
+      feedback = payload['stale'] == true
+          ? 'Live feeds are unavailable. Showing the last successful update.'
+          : 'Official campus and TU notice feeds refreshed.';
     } else {
       feedback =
           'Live feeds returned no new notices. Your saved official links are still available.';

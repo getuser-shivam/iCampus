@@ -5,6 +5,7 @@ const { defineSecret } = require("firebase-functions/params");
 const { onRequest, HttpsError } = require("firebase-functions/v2/https");
 const { workspaceApi } = require("./workspace");
 const { getOfficialNotices } = require("./official_notices");
+const { DEFAULT_MODEL, GroqError, groqChat: requestGroqChat } = require("./groq_client");
 
 initializeApp();
 
@@ -375,30 +376,14 @@ function compactCourseContext() {
 }
 
 async function groqChat({ prompt, jsonResponse = false }) {
-  const apiKey = groqApiKey.value();
-  if (!apiKey) throw new Error("Learning AI is not configured.");
-  const body = {
-    model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
-    temperature: 0.35,
-    max_tokens: jsonResponse ? 1200 : 900,
-    messages: [
-      { role: "system", content: aiSystemPrompt },
-      { role: "user", content: prompt }
-    ]
-  };
-  if (jsonResponse) body.response_format = { type: "json_object" };
-  const result = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(30000)
+  const result = await requestGroqChat({
+    apiKey: groqApiKey.value(),
+    systemPrompt: aiSystemPrompt,
+    prompt,
+    jsonResponse,
+    model: process.env.GROQ_MODEL || DEFAULT_MODEL
   });
-  const responseText = await result.text();
-  if (!result.ok) throw new Error(`Groq request failed (${result.status}).`);
-  const decoded = JSON.parse(responseText);
-  const text = decoded && decoded.choices && decoded.choices[0] && decoded.choices[0].message && decoded.choices[0].message.content;
-  if (!isString(text, 16000)) throw new Error("Learning AI returned no usable answer.");
-  return text.trim();
+  return result;
 }
 
 function decodeJsonObject(text) {
@@ -424,12 +409,10 @@ function fallbackTest(topic) {
   };
 }
 
-function fallbackGrade(answer) {
-  const words = String(answer).trim().split(/\s+/).filter(Boolean).length;
-  const score = words >= 120 ? 72 : words >= 60 ? 58 : 42;
+function fallbackGrade() {
   return {
-    score,
-    band: score >= 70 ? "Good draft" : "Needs development",
+    score: null,
+    band: "Not graded",
     feedback: "उत्तरमा परिभाषा, तर्क, उदाहरण, आलोचनात्मक टिप्पणी र निष्कर्ष स्पष्ट राख्नुहोस्।",
     improvements: ["एउटा स्पष्ट thesis sentence थप्नुहोस्।", "कम्तीमा दुई दर्शनशास्त्रीय पद प्रयोग गर्नुहोस्।", "नेपाल वा Loksewa सन्दर्भ जोड्नुहोस्।"],
     modelAnswer: "राम्रो उत्तरले अवधारणा परिभाषित गर्छ, मुख्य सिद्धान्त जोड्छ, उदाहरण दिन्छ, आलोचनात्मक टिप्पणी गर्छ र छोटो निष्कर्ष दिन्छ।"
@@ -466,23 +449,23 @@ exports.learningApi = onRequest(
         const question = String(body.question || "").trim();
         const mode = String(body.mode || "coursework").trim().slice(0, 40);
         if (!isString(question, 3000)) return json(response, 400, { ok: false, error: "Write a question under 3,000 characters." });
-        const answer = await groqChat({ prompt: `Mode: ${mode}\nStudent question:\n${question}\n\nCourse context:\n${JSON.stringify(compactCourseContext())}` });
-        return json(response, 200, { ok: true, answer, model: process.env.GROQ_MODEL || "openai/gpt-oss-120b", user: user.uid, generatedAt: new Date().toISOString() });
+        const result = await groqChat({ prompt: `Mode: ${mode}\nStudent question:\n${question}\n\nCourse context:\n${JSON.stringify(compactCourseContext())}` });
+        return json(response, 200, { ok: true, answer: result.text, model: result.model, user: user.uid, generatedAt: new Date().toISOString() });
       }
       if (route === "/ai/translate" && request.method === "POST") {
         const text = String(body.text || "").trim();
         const target = body.target === "en" ? "English" : "natural Nepali Devanagari";
         if (!isString(text, 5000)) return json(response, 400, { ok: false, error: "Enter text under 5,000 characters." });
-        const translation = await groqChat({ prompt: `Translate this Philosophy/Loksewa learning text to ${target}. Keep key technical terms bilingual in parentheses.\n\nText:\n${text}` });
-        return json(response, 200, { ok: true, translation, target: body.target === "en" ? "en" : "ne", model: process.env.GROQ_MODEL || "openai/gpt-oss-120b" });
+        const result = await groqChat({ prompt: `Translate this Philosophy/Loksewa learning text to ${target}. Keep key technical terms bilingual in parentheses.\n\nText:\n${text}` });
+        return json(response, 200, { ok: true, translation: result.text, target: body.target === "en" ? "en" : "ne", model: result.model });
       }
       if (route === "/ai/generate-test" && request.method === "POST") {
         const topic = String(body.topic || "दर्शनशास्त्र").trim();
         const level = String(body.level || "TU BA / Loksewa").trim().slice(0, 120);
         if (!isString(topic, 200)) return json(response, 400, { ok: false, error: "Enter a valid topic." });
         try {
-          const text = await groqChat({ jsonResponse: true, prompt: `Create a mobile-friendly Philosophy test. Topic: ${topic}\nLevel: ${level}\nContext: ${JSON.stringify(compactCourseContext())}\n\nReturn JSON only with title, instructions, questions. Each question must be either {type:'mcq', question, options, answer, explanation} or {type:'short', question, rubric}.` });
-          return json(response, 200, { ok: true, test: decodeJsonObject(text), model: process.env.GROQ_MODEL || "openai/gpt-oss-120b" });
+          const result = await groqChat({ jsonResponse: true, prompt: `Create a mobile-friendly Philosophy test. Topic: ${topic}\nLevel: ${level}\nContext: ${JSON.stringify(compactCourseContext())}\n\nReturn JSON only with title, instructions, questions. Each question must be either {type:'mcq', question, options, answer, explanation} or {type:'short', question, rubric}.` });
+          return json(response, 200, { ok: true, test: decodeJsonObject(result.text), model: result.model });
         } catch (error) {
           console.error("AI test generation fallback", { message: String(error && error.message || error) });
           return json(response, 200, { ok: true, test: fallbackTest(topic), fallback: true });
@@ -493,17 +476,18 @@ exports.learningApi = onRequest(
         const answer = String(body.answer || "").trim();
         if (!isString(answer, 6000)) return json(response, 400, { ok: false, error: "Write an answer under 6,000 characters." });
         try {
-          const text = await groqChat({ jsonResponse: true, prompt: `Grade this Philosophy/Loksewa answer for a Nepali student.\nQuestion: ${question}\nAnswer: ${answer}\n\nReturn JSON only: {score: 0-100, band, feedback, improvements: string[], modelAnswer}.` });
-          return json(response, 200, { ok: true, ...decodeJsonObject(text), model: process.env.GROQ_MODEL || "openai/gpt-oss-120b" });
+          const result = await groqChat({ jsonResponse: true, prompt: `Grade this Philosophy/Loksewa answer for a Nepali student.\nQuestion: ${question}\nAnswer: ${answer}\n\nReturn JSON only: {score: 0-100, band, feedback, improvements: string[], modelAnswer}.` });
+          return json(response, 200, { ok: true, ...decodeJsonObject(result.text), model: result.model });
         } catch (error) {
           console.error("AI grading fallback", { message: String(error && error.message || error) });
-          return json(response, 200, { ok: true, ...fallbackGrade(answer), fallback: true });
+          return json(response, 200, { ok: true, ...fallbackGrade(), fallback: true });
         }
       }
       return json(response, 404, { ok: false, error: "Learning API route not found." });
     } catch (error) {
-      const code = error instanceof HttpsError ? (error.code === "unauthenticated" ? 401 : 403) : 500;
-      const message = error instanceof HttpsError ? error.message : "Learning AI is temporarily unavailable. Try again.";
+      const code = error instanceof HttpsError ? (error.code === "unauthenticated" ? 401 : 403) : error instanceof GroqError && error.status === 429 ? 429 : 500;
+      const message = error instanceof HttpsError ? error.message : code === 429 ? "The AI service has reached its current limit. Please try again later." : "Learning AI is temporarily unavailable. Try again.";
+      if (code === 429 && error.retryAfterSeconds > 0) response.set("Retry-After", String(error.retryAfterSeconds));
       console.error("Learning API failure", { route, code, message: String(error && error.message || error) });
       return json(response, code, { ok: false, error: message });
     }

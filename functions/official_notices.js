@@ -13,6 +13,7 @@ const feeds = [
 
 const cacheMs = 10 * 60 * 1000;
 let cachedAt = 0;
+let lastAttemptAt = 0;
 let cachedNotices = [];
 
 function decodeHtml(value) {
@@ -80,18 +81,25 @@ async function readFeed(feed) {
 }
 
 async function getOfficialNotices() {
-  if (Date.now() - cachedAt < cacheMs) {
+  if (cachedAt && Date.now() - cachedAt < cacheMs) {
     return { notices: cachedNotices, checkedAt: new Date(cachedAt).toISOString(), cached: true };
   }
+  if (lastAttemptAt && Date.now() - lastAttemptAt < cacheMs && cachedNotices.length) {
+    return { notices: cachedNotices, checkedAt: new Date(cachedAt).toISOString(), cached: true, stale: true };
+  }
+  lastAttemptAt = Date.now();
   const results = await Promise.all(feeds.map(readFeed));
   const byUrl = new Map();
   for (const notice of results.flat()) byUrl.set(notice.url, notice);
   const notices = [...byUrl.values()]
     .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
     .slice(0, 20);
-  if (notices.length) cachedNotices = notices;
-  cachedAt = Date.now();
-  return { notices: cachedNotices, checkedAt: new Date(cachedAt).toISOString(), cached: false };
+  if (notices.length) {
+    cachedNotices = notices;
+    cachedAt = Date.now();
+    return { notices: cachedNotices, checkedAt: new Date(cachedAt).toISOString(), cached: false };
+  }
+  return { notices: cachedNotices, checkedAt: cachedAt ? new Date(cachedAt).toISOString() : null, cached: false, stale: true };
 }
 
 module.exports = { getOfficialNotices };

@@ -2,7 +2,9 @@ plugins {
     id "com.android.application"
 }
 
-def googleWebClientId = providers.gradleProperty("icampusGoogleWebClientId").getOrElse("").trim()
+// The OAuth client ID is public; override it when building for another Firebase project.
+def googleWebClientId = providers.gradleProperty("icampusGoogleWebClientId")
+        .getOrElse("893270238418-hoeu9p3b9ekuj278efg4ji8dcfhbda9o.apps.googleusercontent.com").trim()
 if (googleWebClientId && !(googleWebClientId ==~ /[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com/)) {
     throw new GradleException("icampusGoogleWebClientId must be a Google Web OAuth client ID.")
 }

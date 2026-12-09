@@ -1102,7 +1102,7 @@ String _accountAction() {
     return '<button class="secondary" data-auth="sign-out" type="button">Sign out</button>';
   }
   if (_hasNativeCampusBridge() && !_canSignInWithNativeGoogle()) {
-    return '<p class="muted">Google sign-in needs Android account setup.</p><a href="https://kitab-53359.firebaseapp.com/" target="_blank" rel="noopener">Open iCampus on the web</a>';
+    return '<p class="muted">Google sign-in is unavailable in this app build. Update iCampus to connect your learning account.</p>';
   }
   return '<button class="primary" data-auth="sign-in" type="button">Sign in with Google</button>';
 }
@@ -1518,7 +1518,7 @@ Future<void> _askAi() async {
       method: 'POST',
       sendData: jsonEncode({'question': text, 'mode': _activeTab}),
       requestHeaders: headers,
-    );
+    ).timeout(const Duration(seconds: 60));
     final response = _asMap(jsonDecode(request.responseText ?? '{}'));
     answer?.setInnerHtml(
       _markdownLite(
@@ -1545,7 +1545,7 @@ Future<void> _translate(String target) async {
       method: 'POST',
       sendData: jsonEncode({'text': input?.value ?? '', 'target': target}),
       requestHeaders: headers,
-    );
+    ).timeout(const Duration(seconds: 60));
     final response = _asMap(jsonDecode(request.responseText ?? '{}'));
     output?.setInnerHtml(
       _markdownLite('${response['translation'] ?? ''}'),
@@ -1572,7 +1572,7 @@ Future<void> _generateTest(String topic) async {
       method: 'POST',
       sendData: jsonEncode({'topic': topic, 'level': 'TU BA / Loksewa'}),
       requestHeaders: headers,
-    ).timeout(const Duration(seconds: 20));
+    ).timeout(const Duration(seconds: 60));
     final response = _asMap(jsonDecode(request.responseText ?? '{}'));
     test = _asMap(response['test']);
     if (test.isEmpty || response['fallback'] == true)
@@ -1632,7 +1632,7 @@ Future<void> _gradeAnswer() async {
       method: 'POST',
       sendData: jsonEncode({'question': question, 'answer': answer}),
       requestHeaders: headers,
-    );
+    ).timeout(const Duration(seconds: 60));
     final response = _asMap(jsonDecode(request.responseText ?? '{}'));
     output?.setInnerHtml(
       response['fallback'] == true
