@@ -4,7 +4,7 @@ String _renderOfficialCampus() {
   if (_campusLoading && _data.isEmpty) {
     return '<section class="panel"><p role="status">Restoring the official Campus HRM session…</p></section>';
   }
-  if (!_hasCampusSession()) return _renderCampusSignInV2();
+  if (!_hasCampusSession()) return _renderCampusAccess();
 
   final employee = _employee();
   final report = _attendanceSummary();
@@ -41,7 +41,7 @@ String _renderOfficialCampus() {
     </div>
     <div class="grid two">
       <section class="panel workspace-section">
-        <div class="section-head"><div><p class="workspace-kicker">PERSONAL STAFF RECORD</p><h2>Official profile</h2></div><button class="secondary nav-jump" data-go="profile" type="button">Full profile</button></div>
+        <div class="section-head"><div><p class="workspace-kicker">PERSONAL STAFF RECORD</p><h2>Official profile</h2></div><button class="secondary nav-jump" data-go="campus-profile" type="button">Full profile</button></div>
         <div class="key-values">
           ${_kv('Employee number', employee['EmployeeNo'] ?? '315037')}
           ${_kv('Designation', employee['DesignationName'])}

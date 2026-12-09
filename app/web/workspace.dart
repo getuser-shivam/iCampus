@@ -369,6 +369,22 @@ String _workspaceEmpty(String title, String detail) =>
   <div class="workspace-empty"><h3>${_h(title)}</h3><p>${_h(detail)}</p></div>
 ''';
 
+String _courseAccountStrip() {
+  final title = _firebaseUser.isEmpty ? 'Connect your learning account' : 'Learning account connected';
+  final detail = _authLoading
+      ? 'Restoring your Google account…'
+      : (_firebaseUser.isEmpty
+          ? 'Use Google for class access and to sync progress across your devices. Campus HRM uses a different login.'
+          : '${_firebaseUser['displayName'] ?? _firebaseUser['email']} · ${_learningSyncStatus}');
+  return '''
+    <section class="course-account-strip">
+      <span class="nav-icon account-strip-icon" aria-hidden="true">school</span>
+      <div><strong>${_h(title)}</strong><p>${_h(detail)}</p></div>
+      <div class="course-account-action">${_accountAction()}</div>
+    </section>
+  ''';
+}
+
 String _workspaceJump(String page, String title, {bool primary = false}) =>
     '<button class="${primary ? 'primary' : 'secondary'} nav-jump" data-go="$page" type="button">${_h(title)}</button>';
 
@@ -774,7 +790,7 @@ String _renderResources() {
 
 String _renderDashboard() {
   final firstName =
-      '${_firebaseUser['displayName'] ?? (_hasCampusSession() ? _employee()['Name'] : null) ?? ''}'
+      '${_firebaseUser['displayName'] ?? ''}'
           .trim()
           .split(RegExp(r'\s+'))
           .first;
@@ -796,7 +812,8 @@ String _renderDashboard() {
         ..sort((a, b) => '${b['createdAt']}'.compareTo('${a['createdAt']}'));
   return '''
     ${_workspaceHero('Welcome$displayName', _isLecturer ? 'Manage your teaching, share materials, and keep up with class activity.' : 'Pick up your coursework, track what’s due, and find the resources you need.', action: _workspaceJump('classes', _isLecturer ? 'Teaching workspace' : 'Open classes', primary: true), dashboard: true)}
-    <div class="grid three">
+    ${_courseAccountStrip()}
+    <div class="grid three dashboard-metrics">
       ${_metric(_isLecturer ? 'Teaching' : 'My classes', _classes.length, '')}
       ${_metric('Lessons complete', '$completed / ${_lessons().length}', 'present')}
       ${_metric(_isLecturer ? 'To grade' : 'Saved resources', _isLecturer ? _submissions.where((item) => item['gradedAt'] == null).length : _stateList('bookmarks').length, '')}
@@ -813,21 +830,13 @@ String _renderDashboard() {
       </section>
     </div>
     <section class="workspace-section">
-      <h2>Study and campus tools</h2>
+      <h2>Study tools</h2>
       <div class="grid three">
         ${_quickNavCard('learning', 'Study Studio', 'Lessons, notes, and practice questions')}
         ${_quickNavCard('resources', 'Resource library', 'Find books, videos, and class materials')}
         ${_quickNavCard('coursework', 'Syllabus', 'Philosophy units, glossary, and notices')}
         ${_quickNavCard('loksewa', 'Loksewa', 'Public service exam preparation')}
         ${_quickNavCard('ai', 'AI tutor', 'Questions, translation, and practice feedback')}
-      </div>
-    </section>
-    <section class="workspace-section official-shortcut-section">
-      <div class="section-head"><div><p class="workspace-kicker">OFFICIAL CAMPUS SYSTEMS</p><h2>Campus and government information</h2></div></div>
-      <div class="grid three">
-        ${_quickNavCard('campus', 'My official record', _hasCampusSession() ? 'Profile and HRM application history' : 'Connect your personal RRM Campus HRM account')}
-        ${_quickNavCard('attendance', 'Attendance report', _hasCampusSession() ? 'Monthly summary, calendar, and check-in report' : 'Official staff attendance from HRM')}
-        ${_quickNavCard('official', 'Official notices', 'RRM Campus, Tribhuvan University, and PSC notices')}
       </div>
     </section>
   ''';

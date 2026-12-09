@@ -1,39 +1,77 @@
 # iCampus Architecture
 
-Last reviewed: 2026-12-09.
+Reviewed: 2026-12-09. Product: `iCampus` for RRM Campus Janakpur. Android package: `np.edu.tu.icampus`. Firebase project: `kitab-53359` (`893270238418`).
 
-## Product boundaries
+## Product boundary
 
-- **Campus HRM** owns employee 315037's attendance, profile, calendar and application history. Android talks to the campus HRM service through its native, origin-restricted bridge. Its credentials and records are not learning data and must not be copied to Firestore.
-- **Learning** owns personal study progress, coursework, notes, bookmarks and class activity. The Android application bundles the interface and reference catalog. Firebase Authentication identifies the learning account; Firestore stores private progress under `users/{uid}/state/learning`. Shared class records go through the authorization-checked ERP API.
-- **Public information** contains clearly attributed links and dated snapshots of public campus, TU and PSC notices. An optional server-side feed checks supported official sites; source pages remain authoritative.
-- **AI** is a server-side service. The client sends a learning request with a Firebase ID token. The service reads `GROQ_API_KEY` from Secret Manager, validates the caller and calls Groq. It must never ship a provider key in the app or expose HRM credentials to the model.
+The start route is a workspace selector, not an authentication portal. It opens one of two independent domains:
 
-The bundled Android UI uses the Firebase Hosting origin for consistent same-origin API calls and Firebase authentication. This does not mean the user should need to visit a separate Firebase page. The debug build uses the project's public Web OAuth client ID, and its SHA-1 is registered with the Firebase Android app; a release signing certificate must be registered separately. Native sign-in must still be verified on the target device. Firestore is not a substitute for a server holding third-party API secrets.
+```text
+iCampus Android shell / Firebase Hosting web app
+  ├─ Campus workspace
+  │    Android native HRM connector -> http://202.70.90.7:801
+  │    Identity: HRM employee 315037; no Firebase/Google identity
+  │    Data: profile, attendance, calendar, HRM application records
+  └─ Course workspace
+       Firebase Authentication (Google) -> user's learning identity
+       Firestore users/{uid}/state/learning -> private learning state
+       HTTPS Cloud Functions -> shared class/ERP and authenticated AI APIs
+       Bundled public catalog -> offline-capable syllabus and study material
+```
 
-## Deployment and dependencies
+**Campus** is an official, read-only viewer. On Android, `CampusBridge` communicates with the upstream HRM directly; the computer does not host a required backend. The native session store encrypts credentials and cookies using AES-GCM with an Android Keystore key. First connection is one-time per phone; sign-out deletes the remembered session. The upstream is plain HTTP. At-rest encryption does not protect the network path; the HRM operator must provide HTTPS for that risk to be removed. The Android network security config permits cleartext only to `202.70.90.7`.
 
-Firebase project: `kitab-53359` (`893270238418`); Android package: `np.edu.tu.icampus`. Firebase Hosting serves the web build. Cloud Functions provide `/api/learning`, `/api/erp` and the browser's campus gateway. Functions and Secret Manager require a project with the relevant services and billing enabled. Without these deployed APIs, the bundled catalog works, while shared classes, live server notice refresh, web HRM and Groq AI cannot be claimed as operational.
+The browser-only Campus path is separate: it uses `/api/campus` and a server-sealed session from Cloud Functions. That path is not operational until Functions and `CAMPUS_SESSION_KEY` are deployed. HRM data and credentials must never be written to Firestore or exposed to the Course workspace.
 
-Android HRM has a separate device connector and can remember credentials using Android Keystore. The official HRM upstream is HTTP: local encryption does not encrypt credentials or records over the network. The campus operator must provide HTTPS or a trusted secure connection to remove that risk.
+**Course** uses Firebase Authentication with Google. Public bundled material and local planner/study state can be used without signing in. Authenticated Firestore state is scoped to `users/{uid}/state/learning`; shared classes and lecturer/student workflows use the authenticated ERP API. Campus identity is not a fallback for Course profile or dashboard personalization. Google identity is never used for Campus HRM.
 
-## Data and AI integrity
+**Public information** is a dated, attributed catalog of official links and snapshots. Public TU/RRM/PSC announcements are educational reference material; they are not HRM attendance records. A live feed is optional and must preserve the last successful snapshot on failure.
 
-- Every notice includes its source URL and last successful retrieval date. A failed refresh must preserve the old date and indicate stale data.
-- Official deadlines, syllabi and eligibility come from the issuing authority. AI is a study aid and must not present invented dates as facts.
-- Groq requests use bounded timeouts and one short retry only when the provider explicitly supplies a short `Retry-After`. Longer rate limits are surfaced to the caller. Do not rotate keys or providers to circumvent limits.
-- Offline practice is identified as catalog material. A generic revision checklist is not a grade; the server must never invent a numeric score when AI is unavailable.
-- Do not log API keys, HRM passwords, bearer tokens, private answers or HRM records. Provider keys supplied in chats should be rotated and entered through the secret manager, not committed.
+## Components
 
-## Code map
+- `app/web/index.html`: shell, workspace-specific navigation, page mount.
+- `app/web/main.dart`: route selection, Firebase learning state, native Campus bridge client, attendance views and shared render helpers.
+- `app/web/entry.dart`: workspace chooser, Campus setup/error states, and Campus-only profile.
+- `app/web/workspace.dart`: Course classes, planner, resources, course dashboard, and shared class workflows.
+- `app/web/official.dart`: Campus record, public notices, and official-source links.
+- `app/web/firebase-bridge.js`: Firebase Authentication and owner-scoped Firestore SDK calls.
+- `app/web/data/`: public, bundled syllabus, learning, resource, notice, and endpoint catalogs.
+- `android/app/src/main/java/np/edu/tu/icampus/`: WebView shell, native Google credential flow, and HRM client/session store.
+- `functions/index.js`, `functions/workspace.js`, `functions/official_notices.js`, `functions/groq_client.js`: deployable server code for Campus browser gateway, ERP/class operations, public feeds, and authenticated Groq requests.
+- `firestore.rules`: owner-only validation for private learning state. Shared ERP writes are not open to clients.
 
-- `android/app/src/main/java/np/edu/tu/icampus/`: Android shell, native sign-in, and HRM connector.
-- `app/web/main.dart`, `workspace.dart`, `official.dart`: interface and domain-specific actions.
-- `app/web/firebase-bridge.js`: Firebase Auth and user-owned Firestore learning state.
-- `app/web/data/`: bundled study catalog and dated public source metadata.
-- `functions/index.js`, `workspace.js`, `official_notices.js`, `groq_client.js`: authenticated APIs, public notice ingestion and provider client.
-- `firestore.rules`: owner-scoped learning-state access; shared ERP data is accessed via the API.
+## Auth and data contracts
 
-## Validation
+| Data | Authoritative owner | App persistence | Not allowed |
+| --- | --- | --- | --- |
+| HRM credentials/session | RRM HRM user | Android Keystore-encrypted phone storage; server-sealed browser token only if deployed | Firebase Auth, Firestore, local analytics, source control |
+| Staff attendance/profile/apps | RRM HRM | In-memory app view only | Course profile, Firebase learning document |
+| Google identity | Firebase Auth | Firebase-managed auth persistence | Campus HRM username/password substitution |
+| Notes, bookmarks, lesson progress, settings, quiz summaries | Individual learner | Per-user local cache and `users/{uid}/state/learning` | Cross-user reads or HRM records |
+| Shared courses, roster, assignments, grading | iCampus ERP API with verified user/role | Cloud data only when the API is deployed | Unauthenticated client writes or fabricated campus records |
+| Notices, syllabus metadata, source links | Issuing official authority | Dated public catalog; optional server cache | AI-generated deadlines presented as official |
 
-Run `dart analyze` and compile `web/main.dart` from `app/`; run `npm --prefix functions run check` and `npm --prefix functions test`; build `android/` with `gradlew.bat assembleDebug lintDebug`. Test auth, cloud sync, HRM and AI end to end against actual configured services before declaring them live. Test the installed APK on the target device after every bundled web change.
+The Android HRM credential is fixed to the requested employee mapping `315037`; it is not a shared-campus user directory. Multi-user institutional attendance requires the HRM owner to support per-user mapping and authorizations.
+
+## Cloud APIs
+
+Cloud Functions source currently defines:
+
+- `/api/campus/health`, `/session`, `/export` for browser HRM access.
+- `/api/erp/*` for authenticated class, roster, assignment, submissions, and planning workflows.
+- `/api/learning/health`, `/official/notices`, `/youtube/references`, and authenticated `/ai/ask`, `/ai/translate`, `/ai/generate-test`, `/ai/grade-answer`.
+
+The source is not the same as a deployed service. The project currently uses Firebase Spark, which does not provide the required Cloud Functions/Secret Manager deployment. Until an authorized billing upgrade and deployment, expect those URLs to return unavailable/404; do not claim remote classes, AI, live notice ingestion, or browser HRM are live. Firebase Hosting can deploy independently. AI keys stay server-side as `GROQ_API_KEY`; never put a Groq key in Dart, JavaScript, Android resources, or the Git repository. Respect provider quotas and retry-after signals.
+
+## Security and content integrity
+
+- Firestore rules allow only the authenticated owner to read/write their own bounded learning state and deny all other direct access.
+- Verify email and roles on server APIs. Client UI role checks are presentation only.
+- Keep HRM and learning requests, caches, error reporting, and account actions separate.
+- Never log secrets, access tokens, HRM credentials, private notes, or full attendance exports.
+- Cite and link official sources. Check any current deadline at the issuing source.
+- Use only open, licensed, or link-only educational material. Do not bulk-scrape access-controlled, private, or terms-restricted websites/social networks. Add each source only after a permissions, quota, copyright, and retention review.
+
+## Build and acceptance
+
+Commands and environment setup are in [DEVELOPMENT.md](DEVELOPMENT.md). Release readiness requires automated tests, Firebase deployment checks, separate-account security tests, and visual/interaction tests on the target Android phone. `dart analyze` alone does not establish end-to-end operation.

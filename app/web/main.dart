@@ -6,6 +6,7 @@ import 'dart:js_util' as js_util;
 
 part 'workspace.dart';
 part 'official.dart';
+part 'entry.dart';
 
 final _htmlEscape = HtmlEscape();
 
@@ -16,7 +17,7 @@ Map<String, dynamic> _loksewa = {};
 Map<String, dynamic> _endpoints = {};
 Map<String, dynamic> _officialNotices = {};
 Map<String, dynamic> _firebaseUser = {};
-String _activeTab = 'dashboard';
+String _activeTab = 'start';
 String _officialNoticeSearch = '';
 String _officialNoticeSource = 'all';
 String _campusSyncStatus = 'Campus attendance endpoint pending';
@@ -25,7 +26,12 @@ String _campusSession = '';
 bool _campusGatewayReady = false;
 bool _authLoading = true;
 bool _campusLoading = false;
+bool _campusNeedsSetup = false;
+bool _campusSessionChecked = false;
+String _campusError = '';
 int _campusRevision = 0;
+Future<void>? _courseStartup;
+Future<void>? _noticeStartup;
 Future<void> _learningWrite = Future.value();
 final Map<String, Completer<String>> _nativeCampusRequests = {};
 
@@ -61,11 +67,12 @@ void main() {
     final tab = _normalizeTab(window.location.hash.replaceFirst('#', ''));
     if (tab != _activeTab) {
       _activeTab = tab;
-      _render();
+      _openActiveRoute();
+      _focusPage();
     }
   });
 
-  _startApp();
+  _openActiveRoute();
 }
 
 void _navigate(String tab) {
@@ -73,12 +80,26 @@ void _navigate(String tab) {
   final changed = next != _activeTab;
   _activeTab = next;
   if (window.location.hash != '#$next') window.location.hash = next;
-  _render();
-  if (changed) window.scrollTo(0, 0);
+  _openActiveRoute();
+  if (changed) _focusPage();
+}
+
+void _focusPage() {
+  final content = querySelector('#content');
+  if (content != null) {
+    js_util.callMethod(content, 'focus', [
+      js_util.jsify({'preventScroll': true}),
+    ]);
+  }
+  window.scrollTo(0, 0);
 }
 
 String _normalizeTab(String tab) {
   switch (tab) {
+    case '':
+    case 'start':
+      return 'start';
+    case 'course':
     case 'overview':
       return 'dashboard';
     case 'report':
@@ -92,6 +113,8 @@ String _normalizeTab(String tab) {
     case 'resources':
     case 'attendance':
     case 'campus':
+    case 'campus-profile':
+    case 'campus-setup':
     case 'official':
     case 'coursework':
     case 'learning':
@@ -101,17 +124,29 @@ String _normalizeTab(String tab) {
     case 'settings':
       return tab;
     default:
-      return 'dashboard';
+      return 'start';
   }
 }
 
-Future<void> _startApp() async {
+String get _activeWorkspace => switch (_activeTab) {
+  'start' => 'start',
+  'campus' || 'campus-setup' || 'campus-profile' || 'attendance' || 'official' =>
+    'campus',
+  _ => 'course',
+};
+
+void _openActiveRoute() {
+  if (_activeWorkspace == 'course') {
+    _courseStartup ??= Future.wait([
+      _restoreLearningAccount(),
+      _loadCatalog(),
+    ]).then((_) {});
+  } else if (_activeTab == 'official') {
+    _noticeStartup ??= _loadNoticeCatalog();
+  } else if (_activeWorkspace == 'campus' && !_campusSessionChecked && !_campusLoading) {
+    unawaited(_refreshCampus());
+  }
   _render();
-  await Future.wait([
-    _restoreLearningAccount(),
-    _loadCatalog(),
-    _restoreCampus(),
-  ]);
 }
 
 Future<void> _loadCatalog() async {
@@ -120,32 +155,27 @@ Future<void> _loadCatalog() async {
       _loadStaticJson('/data/coursework.json?v=20261209-erp-split'),
       _loadStaticJson('/data/loksewa.json?v=20261209-erp-split'),
       _loadStaticJson('/data/endpoints.json?v=20261209-erp-split'),
-      _loadStaticJson('/data/official_notices.json?v=20261209-erp-split'),
     ]);
     _coursework = results[0];
     _loksewa = results[1];
     _endpoints = results[2];
-    _officialNotices = results[3];
-    _render();
+    if (_activeWorkspace == 'course') _render();
     unawaited(_checkLearningService());
   } catch (_) {
-    _setStatus(
-      'Some study materials could not be loaded. Refresh to retry.',
-      true,
-    );
+    if (_activeWorkspace == 'course') {
+      _setStatus('Some study materials could not be loaded. Reload to retry.', true);
+    }
   }
 }
 
-Future<void> _restoreCampus() async {
-  if (_hasNativeCampusBridge()) {
-    try {
-      final state = _asMap(jsonDecode(await _nativeCampusRequest('status')));
-      if (state['signedIn'] == true) _campusSession = 'native-phone';
-    } catch (_) {
-      _campusSyncStatus = 'Could not restore your campus session.';
-    }
+Future<void> _loadNoticeCatalog() async {
+  try {
+    _officialNotices = await _loadStaticJson('/data/official_notices.json?v=20261209-erp-split');
+    if (_activeTab == 'official') _render();
+  } catch (_) {
+    _noticeStartup = null;
+    if (_activeTab == 'official') _setStatus('The notice catalog could not be loaded.', true);
   }
-  await _refreshCampus();
 }
 
 String get _learningCacheKey =>
@@ -189,7 +219,7 @@ Future<void> _setLearningAccount(Map<String, dynamic> user) async {
   _learningSyncStatus = user.isEmpty
       ? 'Study progress is saved on this device.'
       : 'Opening your learning account…';
-  _render();
+  if (_activeWorkspace == 'course') _render();
   if (user.isEmpty) return;
   await Future.wait([
     _loadWorkspace().then((_) {
@@ -257,18 +287,44 @@ Future<void> _checkLearningService() async {
 }
 
 Future<void> _refreshCampus() async {
+  if (_campusLoading) return;
   final revision = ++_campusRevision;
   _campusLoading = true;
-  if (_activeTab == 'attendance') _setStatus('Loading staff attendance…', true);
+  _campusError = '';
+  if (_activeWorkspace == 'campus' && _activeTab != 'campus-setup') _render();
   try {
+    if (_hasNativeCampusBridge() && !_hasCampusSession()) {
+      final state = _asMap(jsonDecode(await _nativeCampusRequest('status')));
+      if (state['ok'] != true) throw const _CampusAccessError('Campus is unavailable. Try again.');
+      if (revision != _campusRevision) return;
+      if (state['signedIn'] == true || state['remembered'] == true) {
+        _campusSession = 'native-phone';
+      }
+    }
+    if (!_hasCampusSession()) {
+      await _checkCampusGateway();
+      _campusNeedsSetup = !_gatewayDisabled;
+      return;
+    }
     await _loadCampusDomainFromCampusEndpoint(revision);
+  } on _CampusAccessError catch (error) {
+    if (revision != _campusRevision) return;
+    if (error.status == 401) {
+      _forgetCampusSession();
+      if (!_hasNativeCampusBridge()) await _checkCampusGateway();
+      _campusNeedsSetup = !_gatewayDisabled;
+    } else {
+      _campusError = error.message;
+    }
+  } catch (_) {
+    if (revision == _campusRevision) {
+      _campusError = 'Campus HRM could not respond. Check your connection and try again.';
+    }
   } finally {
     if (_campusRevision == revision) {
+      _campusSessionChecked = true;
       _campusLoading = false;
-      _populateControls();
-      if (_activeTab == 'attendance' ||
-          _activeTab == 'campus' ||
-          _activeTab == 'profile') {
+      if (_activeWorkspace == 'campus' && _activeTab != 'official') {
         _render();
       }
     }
@@ -276,30 +332,15 @@ Future<void> _refreshCampus() async {
 }
 
 Future<void> _loadCampusDomainFromCampusEndpoint(int revision) async {
-  if (!_hasCampusSession()) {
-    _data = {};
-    await _checkCampusGateway();
-    return;
+  final report = _asMap(jsonDecode(await _campusGet(_exportUrl())));
+  if (revision != _campusRevision) return;
+  if (report['profile'] == null || report['attendanceReport'] == null) {
+    throw const _CampusAccessError('Campus HRM returned an incomplete report. Try again.');
   }
-  final base = _campusApiBase();
-  try {
-    final export = await _campusGet(_exportUrl());
-    if (revision != _campusRevision) return;
-    _data = _asMap(jsonDecode(export));
-    _campusSyncStatus = _hasNativeCampusBridge()
-        ? 'Live RRM Campus attendance loaded directly on this phone.'
-        : base.isEmpty
-        ? 'Campus attendance endpoint ready: same-origin HRM proxy'
-        : 'Campus attendance endpoint ready: $base';
-  } catch (error) {
-    if (revision != _campusRevision) return;
-    if ('$error'.contains('401')) _clearCampusSession();
-    _data = {};
-    final target = base.isEmpty ? 'same-origin campus gateway' : '$base/export';
-    _campusSyncStatus =
-        'Campus attendance is unavailable at $target. '
-        'Sign in again with Campus HRM or try again shortly.';
-  }
+  _data = report;
+  _campusNeedsSetup = false;
+  _campusSyncStatus = 'Live records from RRM Campus HRM';
+  _populateControls();
 }
 
 Future<void> _checkCampusGateway() async {
@@ -523,18 +564,26 @@ Future<String> _campusGet(String path) async {
     final text = await _nativeCampusRequest('exportAttendance', {'path': path});
     final response = _asMap(jsonDecode(text));
     if (response['ok'] == false) {
-      throw StateError(
-        '${response['status'] ?? ''} ${response['error'] ?? 'Campus HRM request failed.'}',
+      throw _CampusAccessError(
+        '${response['error'] ?? 'Campus HRM request failed.'}',
+        status: response['status'] as int?,
       );
     }
     return text;
   }
-  final request = await HttpRequest.request(
-    _campusApiUrl(path),
-    method: 'GET',
-    requestHeaders: {'Authorization': 'Bearer $_campusSession'},
-  ).timeout(const Duration(seconds: 20));
-  return request.responseText ?? '';
+  try {
+    final request = await HttpRequest.request(
+      _campusApiUrl(path),
+      method: 'GET',
+      requestHeaders: {'Authorization': 'Bearer $_campusSession'},
+    ).timeout(const Duration(seconds: 20));
+    return request.responseText ?? '';
+  } on ProgressEvent catch (error) {
+    if ((error.target as HttpRequest?)?.status == 401) {
+      throw const _CampusAccessError('Campus access expired.', status: 401);
+    }
+    rethrow;
+  }
 }
 
 String _campusSessionUrl() {
@@ -542,15 +591,24 @@ String _campusSessionUrl() {
   return _campusApiUrl('${campus['sessionPath'] ?? '/session'}');
 }
 
-void _clearCampusSession() {
+void _forgetCampusSession() {
+  _campusSession = '';
+  _data = {};
+  window.sessionStorage.remove('icampusCampusSession');
+}
+
+Future<void> _signOutCampus() async {
   if (_hasNativeCampusBridge()) {
     try {
-      final bridge = js_util.getProperty(js_util.globalThis, 'AndroidCampus');
-      js_util.callMethod(bridge, 'signOut', const []);
+      await _nativeCampusRequest('signOut');
     } catch (_) {}
   }
-  _campusSession = '';
-  window.sessionStorage.remove('icampusCampusSession');
+  _forgetCampusSession();
+  _campusSessionChecked = false;
+  _campusNeedsSetup = true;
+  _campusError = '';
+  _render();
+  await _refreshCampus();
 }
 
 void _populateControls() {
@@ -621,6 +679,13 @@ void _fillSelect(
 }
 
 void _render() {
+  final workspace = _activeWorkspace;
+  document.body?.setAttribute('data-workspace', workspace);
+  querySelector('.sidebar')?.hidden = workspace == 'start';
+  querySelector('.topbar')?.hidden = workspace == 'start';
+  for (final item in querySelectorAll('[data-scope]')) {
+    item.hidden = item.getAttribute('data-scope') != workspace;
+  }
   document.documentElement?.setAttribute(
     'data-theme',
     '${_asMap(_learningState['settings'])['theme'] ?? 'system'}',
@@ -632,15 +697,14 @@ void _render() {
   if (title != null) title.text = _titleFor(_activeTab);
   final scope = querySelector('#workspaceScope');
   if (scope != null) {
-    scope.text = switch (_activeTab) {
-      'campus' || 'attendance' => 'Official campus · HRM',
-      'official' => 'Official sources · Public notices',
-      _ => 'iCampus learning',
-    };
+    scope.text = workspace == 'campus' ? 'Campus / RRM Janakpur' : 'Course / iCampus';
   }
 
   _setContent(switch (_activeTab) {
+    'start' => _renderWorkspaceChooser(),
     'campus' => _renderOfficialCampus(),
+    'campus-setup' => _renderCampusSetup(),
+    'campus-profile' => _renderCampusProfile(),
     'official' => _renderOfficialNotices(),
     'attendance' => _renderAttendance(),
     'coursework' => _renderCoursework(),
@@ -662,6 +726,10 @@ String _titleFor(String tab) {
   switch (tab) {
     case 'campus':
       return 'My official record';
+    case 'campus-setup':
+      return 'Campus access';
+    case 'campus-profile':
+      return 'Official profile';
     case 'official':
       return 'Official notices';
     case 'attendance':
@@ -673,7 +741,7 @@ String _titleFor(String tab) {
     case 'resources':
       return 'Resources';
     case 'coursework':
-      return language == 'ne' ? 'पाठ्यक्रम' : 'Syllabus';
+      return language == 'ne' ? 'पाठ्यक्रम' : 'Course information';
     case 'learning':
       return language == 'ne' ? 'अध्ययन' : 'Study Studio';
     case 'loksewa':
@@ -709,7 +777,7 @@ void _syncTopbarControls() {
 }
 
 bool _usesCampusSelectors(String tab) {
-  return tab == 'attendance' && _hasCampusSession();
+  return tab == 'attendance' && _data.isNotEmpty;
 }
 
 void _refreshDomainStatus() {
@@ -720,11 +788,9 @@ void _refreshDomainStatus() {
 String _domainStatus() {
   switch (_activeTab) {
     case 'campus':
-      return _campusLoading
-          ? 'Refreshing official HRM records…'
-          : _campusSyncStatus;
     case 'attendance':
-      return _campusLoading ? 'Loading staff attendance…' : _campusSyncStatus;
+    case 'campus-profile':
+      return _data.isEmpty ? '' : _campusLoading ? 'Refreshing Campus HRM…' : _campusError;
     case 'settings':
       return _learningSyncStatus;
     default:
@@ -733,9 +799,7 @@ String _domainStatus() {
 }
 
 String _renderAttendance() {
-  if (_campusLoading && _data.isEmpty)
-    return '<p role="status">Checking campus session…</p>';
-  if (!_hasCampusSession()) return _renderCampusSignInV2();
+  if (_data.isEmpty) return _renderCampusAccess();
   if (_report().isEmpty) {
     return _workspaceEmpty(
       'No attendance report loaded',
@@ -801,32 +865,6 @@ String _renderAttendance() {
       <h2>${_t('Full attendance report', 'Full attendance report')}</h2>
       ${_attendanceTable(rows)}
     </div>
-  ''';
-}
-
-String _renderCampusSignInV2() {
-  final phoneConnector = _hasNativeCampusBridge();
-  final gatewayMessage = phoneConnector
-      ? 'This phone connects directly to the RRM Campus HRM server.'
-      : _campusGatewayReady
-      ? 'Connect your RRM Campus HRM account.'
-      : 'The browser attendance service is unavailable. Try the Android app.';
-  return '''
-    <section class="campus-access personal-access">
-      <div class="campus-access-copy">
-        <h2>Connect staff attendance</h2>
-        <p>${_h(gatewayMessage)}</p>
-        ${phoneConnector ? '<p class="security-note"><strong>Connection note:</strong> the official HRM server currently uses HTTP. The login and session are not encrypted while travelling over the network. Auto sign-in is stored encrypted on this phone only.</p>' : ''}
-      </div>
-      <form id="campusSignInForm" class="campus-form">
-        <label for="campusUsername">Personalized HRM employee ID</label>
-        <input id="campusUsername" class="text-input" type="text" autocomplete="username" value="315037" readonly aria-readonly="true">
-        <label for="campusPassword">HRM password</label>
-        <input id="campusPassword" class="text-input" type="password" autocomplete="current-password" maxlength="200" required>
-        ${phoneConnector ? '<label class="remember-choice"><input id="campusRemember" type="checkbox" checked> <span><strong>Keep this phone signed in</strong><small>Save the password encrypted in Android Keystore and renew the HRM session automatically. Sign out here to erase it.</small></span></label>' : ''}
-        <button id="campusSignInBtn" class="primary" type="submit" ${_gatewayDisabled ? 'disabled' : ''}>Sign in to HRM</button>
-      </form>
-    </section>
   ''';
 }
 
@@ -1051,48 +1089,16 @@ String _aiServiceMessage() => switch (_coursework['aiService']) {
 };
 
 String _renderProfile() {
-  final identity =
-      '''
+  return '''
+    <section class="section-heading"><p class="workspace-kicker">COURSE ACCOUNT</p><h2>Learning profile</h2><p>Your Google identity and learning data are separate from your Campus HRM account.</p></section>
     <section class="panel workspace-section">
       <h2>${_h(_firebaseUser['displayName'] ?? 'Learning profile')}</h2>
-      ${_firebaseUser.isEmpty ? '<p class="muted">Sign in for access to your classes and account progress.</p>' : '''
+      ${_firebaseUser.isEmpty ? '<p class="muted">Open Course to restore your Google account. Sign-in is only used for learning features and cloud sync.</p>' : '''
         <p>${_h(_firebaseUser['email'])}</p>
         ${_workspace.isEmpty ? '' : '<span class="workspace-pill">${_isLecturer ? 'Lecturer' : 'Student'}</span>'}'''}
       <div class="workspace-actions">${_accountAction()}</div>
-    </section>''';
-  if (!_hasCampusSession()) return identity;
-  final profile = _profile();
-  final employee = _firstMap(profile['EmployeeDetail']);
-  final basic = _firstMap(_report()['BasicDetail']);
-  final designation = employee['DesignationName'] ?? basic['DesignationName'];
-  final department = employee['DepartmentName'] ?? basic['DepartmentName'];
-  final office = employee['OfficeName'] ?? basic['ReportTitle'];
-  final family = _asList(profile['EmployeeFamilyDetail']);
-  final education = _asList(profile['EmployeeEducationDetail']);
-
-  return '''
-    $identity
-    <div class="panel">
-      <h2>${_h(employee['Name'] ?? 'Employee Profile')}</h2>
-      <div class="key-values">
-        ${_kv(_t('Employee No', 'Employee No'), employee['EmployeeNo'])}
-        ${_kv(_t('Designation', 'Designation'), designation)}
-        ${_kv(_t('Department', 'Department'), department)}
-        ${_kv(_t('Level', 'Level'), employee['LevelName'])}
-        ${_kv(_t('Office', 'Office'), office)}
-        ${_kv(_t('Service Date', 'Service Date'), _dateOnly(employee['ServiceDate']))}
-      </div>
-    </div>
-    <div class="grid two">
-      <div class="panel">
-        <h2>${_t('Family detail', 'Family detail')}</h2>
-        ${_genericTable(family, ['Name', 'RelationName', 'ContactNo', 'Occupation'])}
-      </div>
-      <div class="panel">
-        <h2>${_t('Education detail', 'Education detail')}</h2>
-        ${_genericTable(education, ['DegreeName', 'Institution', 'PassedYear', 'Division'])}
-      </div>
-    </div>
+    </section>
+    <section class="boundary-note"><strong>Separate account domains</strong><span>Campus attendance uses the official RRM HRM connection. This Google account never signs in to Campus HRM and does not receive attendance records.</span></section>
   ''';
 }
 
@@ -1117,13 +1123,6 @@ String _renderSettings() {
       <p class="muted">Sign in to join classes and sync study progress. Returning users keep their session until sign-out or expiration.</p>
       ${_firebaseUser.isEmpty ? '' : _kv('Account', _firebaseUser['email'])}
       ${_accountAction()}
-    </section>
-    <section class="panel">
-      <div class="section-head">
-        <div><h2>Staff attendance</h2>
-          <p class="muted">${_hasCampusSession() ? 'Your Campus HRM session is active.' : 'Connect your staff account to view HRM attendance.'}</p></div>
-        ${_hasCampusSession() ? '<button id="campusSignOutBtn" class="secondary" type="button">Disconnect Campus</button>' : _workspaceJump('attendance', 'Connect Campus')}
-      </div>
     </section>
     <section class="panel">
       <h2>Appearance</h2>
@@ -1309,10 +1308,9 @@ void _attachPageActions() {
   });
 
   querySelector('#campusSignOutBtn')?.onClick.listen((_) async {
-    _clearCampusSession();
-    _render();
-    await _refreshCampus();
+    await _signOutCampus();
   });
+  querySelector('#campusRetryBtn')?.onClick.listen((_) => _refreshCampus());
 
   for (final button in querySelectorAll(
     '[data-auth]',
@@ -1455,9 +1453,7 @@ Future<void> _signInToCampus() async {
       final text = await _nativeCampusRequest('signIn', {
         'username': username,
         'password': password,
-        'remember':
-            (querySelector('#campusRemember') as InputElement?)?.checked ==
-            true,
+        'remember': true,
       });
       final response = _asMap(jsonDecode(text));
       if (response['ok'] != true) {
@@ -1466,6 +1462,8 @@ Future<void> _signInToCampus() async {
         );
       }
       _campusSession = 'native-phone';
+      _campusSessionChecked = true;
+      _campusNeedsSetup = false;
       (querySelector('#campusPassword') as InputElement?)?.value = '';
       _data = {};
       await _refreshCampus();
@@ -1488,12 +1486,11 @@ Future<void> _signInToCampus() async {
     _data = {};
     await _refreshCampus();
   } catch (error) {
-    _setStatus(
-      error is StateError
-          ? error.message
-          : 'Could not sign in to Campus HRM. Check your credentials and connection.',
-      true,
-    );
+    _campusError = error is StateError
+        ? error.message
+        : 'Could not sign in to Campus HRM. Check your credentials and connection.';
+    _setStatus(_campusError, true);
+    if (_activeTab == 'campus-setup') _render();
   } finally {
     button?.disabled = false;
   }

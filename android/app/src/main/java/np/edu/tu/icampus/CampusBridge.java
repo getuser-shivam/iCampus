@@ -92,7 +92,8 @@ final class CampusBridge {
     private JSONObject handle(String method, String payload) throws JSONException {
         switch (method) {
             case "status":
-                return object("ok", true, "signedIn", hasSession());
+                return object("ok", true, "signedIn", hasSession(),
+                        "remembered", sessionStore.hasSavedSession());
             case "signIn":
                 return signIn(payload);
             case "exportAttendance":

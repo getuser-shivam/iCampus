@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f2f8f5">
+  <meta name="theme-color" content="#f4f7f9">
   <meta name="description" content="Classes, campus services, and study resources for RRM Campus Janakpur.">
   <title>iCampus</title>
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="stylesheet" href="/styles.css?v=20261209-native-auth">
+  <link rel="stylesheet" href="/styles.css?v=20261209-workspaces">
 </head>
-<body>
+<body data-workspace="start">
   <a class="skip-link" href="#content">Skip to content</a>
   <div class="shell">
-    <aside class="sidebar">
+    <aside class="sidebar" hidden>
       <div class="brand">
         <span class="brand-mark nav-icon" aria-hidden="true">school</span>
         <div>
@@ -20,28 +20,27 @@
           <span>RRM Campus Janakpur</span>
         </div>
       </div>
-      <nav class="nav" aria-label="iCampus and official campus workspaces">
-        <div class="nav-primary">
+      <nav class="nav" aria-label="Workspace navigation">
+        <div class="nav-primary" data-scope="course">
           <button class="nav-item active" data-tab="dashboard" type="button"><span class="nav-icon" aria-hidden="true">dashboard</span><span>Dashboard</span></button>
           <button class="nav-item" data-tab="classes" type="button"><span class="nav-icon" aria-hidden="true">school</span><span>Classes</span></button>
           <button class="nav-item" data-tab="planner" type="button"><span class="nav-icon" aria-hidden="true">calendar_month</span><span>Planner</span></button>
           <button class="nav-item" data-tab="resources" type="button"><span class="nav-icon" aria-hidden="true">folder_open</span><span>Resources</span></button>
         </div>
-        <details class="nav-more" open>
+        <div class="nav-primary" data-scope="campus" hidden>
+          <button class="nav-item" data-tab="campus" type="button"><span class="nav-icon" aria-hidden="true">person</span><span>Record</span></button>
+          <button class="nav-item" data-tab="attendance" type="button"><span class="nav-icon" aria-hidden="true">how_to_reg</span><span>Attendance</span></button>
+          <button class="nav-item" data-tab="official" type="button"><span class="nav-icon" aria-hidden="true">library_books</span><span>Notices</span></button>
+        </div>
+        <details class="nav-more" data-scope="course" open>
           <summary class="nav-item"><span class="nav-icon" aria-hidden="true">menu</span><span>More</span></summary>
           <div class="nav-secondary">
             <div class="nav-group">
-              <p class="nav-heading">iCampus learning</p>
-              <button class="nav-item" data-tab="coursework" type="button"><span class="nav-icon" aria-hidden="true">library_books</span><span>Syllabus</span></button>
+              <p class="nav-heading">Coursework</p>
+              <button class="nav-item" data-tab="coursework" type="button"><span class="nav-icon" aria-hidden="true">library_books</span><span>Information</span></button>
               <button class="nav-item" data-tab="learning" type="button"><span class="nav-icon" aria-hidden="true">school</span><span>Study Studio</span></button>
               <button class="nav-item" data-tab="loksewa" type="button"><span class="nav-icon" aria-hidden="true">workspace_premium</span><span>Loksewa</span></button>
               <button class="nav-item" data-tab="ai" type="button"><span class="nav-icon" aria-hidden="true">auto_awesome</span><span>Groq AI tutor</span></button>
-            </div>
-            <div class="nav-group">
-              <p class="nav-heading">Official campus · HRM</p>
-              <button class="nav-item" data-tab="campus" type="button"><span class="nav-icon" aria-hidden="true">account_balance</span><span>My official record</span></button>
-              <button class="nav-item" data-tab="attendance" type="button"><span class="nav-icon" aria-hidden="true">how_to_reg</span><span>Attendance report</span></button>
-              <button class="nav-item" data-tab="official" type="button"><span class="nav-icon" aria-hidden="true">campaign</span><span>Campus and TU notices</span></button>
             </div>
             <div class="nav-group">
               <p class="nav-heading">Account</p>
@@ -54,10 +53,13 @@
     </aside>
 
     <main class="main">
-      <header class="topbar">
-        <div>
-          <p id="workspaceScope" class="eyebrow">iCampus learning</p>
-          <h1 id="pageTitle">iCampus</h1>
+      <header class="topbar" hidden>
+        <div class="workspace-titlebar">
+          <div>
+            <p id="workspaceScope" class="eyebrow"></p>
+            <h1 id="pageTitle">iCampus</h1>
+          </div>
+          <button class="secondary switch-workspace" data-tab="start" type="button"><span class="nav-icon" aria-hidden="true">dashboard</span><span>Workspaces</span></button>
         </div>
         <div class="actions learning-only">
           <select id="yearSelect" aria-label="Fiscal year"></select>
@@ -69,14 +71,14 @@
       </header>
 
       <div id="status" class="status show" role="status">Loading iCampus…</div>
-      <section id="content" class="content" aria-labelledby="pageTitle" tabindex="-1"></section>
+      <section id="content" class="content" tabindex="-1"></section>
       <noscript><p class="status show">Enable JavaScript to open the iCampus workspace.</p></noscript>
     </main>
   </div>
 
-  <script defer src="/shell.js?v=20261209-native-auth"></script>
-  <script defer src="/firebase-config.js?v=20261209-native-auth"></script>
-  <script defer src="/firebase-bridge.js?v=20261209-native-auth"></script>
-  <script defer src="/main.dart.js?v=20261209-native-auth"></script>
+  <script defer src="/shell.js?v=20261209-workspaces"></script>
+  <script defer src="/firebase-config.js?v=20261209-workspaces"></script>
+  <script defer src="/firebase-bridge.js?v=20261209-workspaces"></script>
+  <script defer src="/main.dart.js?v=20261209-workspaces"></script>
 </body>
 </html>

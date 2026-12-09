@@ -1,29 +1,43 @@
 # iCampus Delivery Roadmap
 
-This is a prioritized engineering plan, not a claim that all features exist.
+This is the staged product plan. Current implementation and blockers are listed in [DELIVERY_STATUS.md](DELIVERY_STATUS.md). Items are not complete merely because code exists; each needs a test against its real service.
 
-## 1. Make the current paths work end to end
+## Milestone 1: Two trustworthy workspaces
 
-1. Test native Google sign-in with the configured debug certificate and project Web OAuth client, restart restoration, per-user Firestore isolation, offline writes and recovery. Register the release signing certificate before distributing a release build.
-2. Deploy and test the three Cloud Functions and their required secrets after the project supports Functions/Secret Manager. Verify the authenticated learning API and independent ERP class workflows with real accounts.
-3. Install the Android build and test the real HRM connection for employee 315037, saved credential renewal, sign-out, changing month and errors. Obtain an HTTPS endpoint from the campus operator.
-4. Verify Groq ask, translation, generated tests and answer feedback with a rotated server-side key, and confirm behavior on exhausted quota and downtime. Track request and token usage without logging content or secrets.
+- [x] Start screen selects Campus or Course.
+- [x] Separate navigation, data routes, and profile views; remove Campus records from Course dashboard/settings.
+- [x] Configure employee `315037` as the personal HRM mapping; Android can encrypt remembered credentials with Keystore.
+- [ ] Rebuild, install, and visually accept the workspace chooser, attendance, and Course dashboard on the target Android phone.
+- [ ] Verify HRM login, renewal, sign-out, month/office controls, and error recovery on the target network.
+- [ ] Obtain HTTPS support or a trusted TLS endpoint from the campus HRM owner.
 
-## 2. Research and content ingestion
+## Milestone 2: Firebase Course account and cloud workflows
 
-1. Begin with RRM, TU FoHSS, TU examinations and PSC official sources. Store source, URL, publication date, retrieval date and license/usage information. Keep snapshots and show stale or failed source status.
-2. Add permitted discovery APIs and public/open resources individually, with per-source quotas, conditional requests, content-size limits, clear provenance, deduplication and a removal process. Prefer metadata and links over copying full text.
-3. Add librarian/lecturer review for high-impact official information. Index only sources whose terms permit the intended use. Reddit and social sources require their own access and usage rights and must never be represented as official notices.
-4. Moodle integration requires an institution-provided instance and authorized credentials; its available web-service functions are instance specific. It is not an open endpoint catalog that can be scraped indiscriminately.
+- [x] Configure Firebase project and Android app identity; Google sign-in and Firestore client code are present.
+- [x] Add owner-only Firestore rules for private learning state.
+- [ ] Verify Google sign-in, restart persistence, per-user data isolation, offline edits, and conflict/retry behavior on device.
+- [ ] Enable the required Firebase billing/services with the project owner; configure `CAMPUS_SESSION_KEY` and `GROQ_API_KEY` through Secret Manager.
+- [ ] Deploy Hosting, Functions, and rules; smoke-test ERP APIs and confirm no endpoint depends on a developer PC.
+- [ ] Run student and lecturer acceptance tests for class creation/join, announcements, assignment submission, grading, and permissions.
 
-## 3. Learning experience
+## Milestone 3: Learning content and AI
 
-Add syllabus-aligned lesson coverage, properly licensed books and citations, topic search, completed-lesson progress, interactive quizzes with saved attempts, answer review, lecturer-authored classes, assignments and deadlines. Test Nepali and English across phone and desktop, accessibility and offline states. AI answers should cite supplied source material and state when verification is needed.
+- [x] Bundle initial TU Philosophy/Darshan Shastra, Loksewa, official links, and local study/planner features.
+- [ ] Review and align every lesson and question against the current official TU syllabus; add Nepali translations with academic review.
+- [ ] Build a source-indexed book/reference shelf using open-licensed content or official links; attach provenance and license.
+- [ ] Deploy and test AI ask, translation, test generation, and grading with authenticated calls, quota handling, safe fallbacks, and visible citations.
+- [ ] Add editable mock-test sessions, saved answers and results, and reliable resume behavior.
+- [ ] Review accessibility, Devanagari fonts, screen-reader semantics, offline mode, and responsive layouts.
 
-## 4. Institutional ERP, only with campus authority
+## Milestone 4: CRM/ERP discovery with RRM
 
-Admissions, finance, exams, transcripts, payroll and other institution-wide workflows need authorization, data ownership, roles, integrations, audit trails, retention policies and acceptance tests with RRM. Do not populate them with fabricated data or imply campus approval.
+Institution-wide CRM/ERP is a separate project requiring written campus sponsorship and source-system access. Scope and acceptance must be approved before storing real student/staff records.
 
-## Completion gates
+- [ ] Agree on authorized modules, user roles, data owners, retention, consent, audit, recovery, and support.
+- [ ] Model admissions/enquiries and student records only after RRM confirms source systems and field definitions.
+- [ ] Add finance/fees, exams/results, transcripts, library, room scheduling, HR/payroll, inventory, and reporting only with approved integrations and field-level permissions.
+- [ ] Threat-model, privacy-review, migrate test data, and run department acceptance before production.
 
-Every milestone needs a documented data contract, access rules, automated tests, deployment instructions, rollback path and on-device acceptance check. Preserve the separation between campus HRM and learning accounts throughout.
+## Release gate
+
+Ship only when builds and unit/integration tests pass, rules are audited, cloud endpoints are deployed and monitored, data boundaries are verified with two distinct accounts, secrets are absent from artifacts, and the installed Android app passes real-device checks. Keep an explicit known-issues list and rollback plan with every release.
