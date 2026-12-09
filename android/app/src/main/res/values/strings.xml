@@ -1,0 +1,5 @@
+<resources>
+    <string name="workspace_load_error">Could not open the iCampus workspace</string>
+    <string name="workspace_retry_description">Try reopening iCampus. If the problem continues, update Android System WebView.\n\n%1$s</string>
+    <string name="workspace_retry">Retry</string>
+</resources>

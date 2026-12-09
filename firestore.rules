@@ -103,6 +103,9 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ERP records are accessed through erpApi, which checks class ownership,
+    // enrollment, and the caller's access to individual student submissions.
+
     match /{document=**} {
       allow read, write: if false;
     }

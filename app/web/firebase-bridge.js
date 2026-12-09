@@ -15,6 +15,7 @@
   let auth;
   let db;
   let modulesPromise;
+  let initialization;
 
   function ok(value) {
     return JSON.stringify(value);
@@ -36,41 +37,33 @@
         import(`https://www.gstatic.com/firebasejs/${sdkVersion}/firebase-app.js`),
         import(`https://www.gstatic.com/firebasejs/${sdkVersion}/firebase-auth.js`),
         import(`https://www.gstatic.com/firebasejs/${sdkVersion}/firebase-firestore.js`)
-      ]).then(([appMod, authMod, firestoreMod]) => ({ appMod, authMod, firestoreMod }));
+      ]).then(([appMod, authMod, firestoreMod]) => ({ appMod, authMod, firestoreMod })).catch((error) => {
+        modulesPromise = undefined;
+        throw error;
+      });
     }
     return modulesPromise;
   }
 
   async function ensureInit() {
-    const { appMod, authMod, firestoreMod } = await modules();
-    if (!app) {
-      const config = window.iCampusFirebaseConfig;
-      if (!config || !config.projectId) {
-        throw new Error("Missing Firebase web config.");
-      }
-      app = appMod.initializeApp(config);
-      auth = authMod.getAuth(app);
-      db = firestoreMod.getFirestore(app);
-      auth.useDeviceLanguage();
-      if (typeof authMod.authStateReady === "function") {
-        await authMod.authStateReady(auth);
-      } else {
-        await new Promise((resolve) => {
-          const unsubscribe = authMod.onAuthStateChanged(
-            auth,
-            () => {
-              unsubscribe();
-              resolve();
-            },
-            () => {
-              unsubscribe();
-              resolve();
-            }
-          );
-        });
-      }
+    if (!initialization) {
+      initialization = (async () => {
+        const { appMod, authMod, firestoreMod } = await modules();
+        const config = window.iCampusFirebaseConfig;
+        if (!config?.projectId) throw new Error("Missing Firebase web config.");
+        app = app ?? appMod.initializeApp(config);
+        auth = authMod.getAuth(app);
+        db = firestoreMod.getFirestore(app);
+        auth.useDeviceLanguage();
+        await auth.authStateReady();
+        await authMod.getRedirectResult(auth).catch(() => null);
+        return { authMod, firestoreMod };
+      })().catch((error) => {
+        initialization = undefined;
+        throw error;
+      });
     }
-    return { authMod, firestoreMod };
+    return initialization;
   }
 
   async function requireUser() {
@@ -103,10 +96,11 @@
       try {
         await authMod.signInWithPopup(auth, provider);
       } catch (error) {
+        if (error.code === "auth/popup-closed-by-user" || error.code === "auth/cancelled-popup-request") {
+          return ok({ ok: false, cancelled: true });
+        }
         const popupCodes = new Set([
           "auth/popup-blocked",
-          "auth/popup-closed-by-user",
-          "auth/cancelled-popup-request",
           "auth/operation-not-supported-in-this-environment"
         ]);
         if (popupCodes.has(error.code)) {
@@ -124,19 +118,26 @@
       return ok({ ok: true, user: {} });
     },
 
+    async signInWithGoogleIdToken(idToken) {
+      const { authMod } = await ensureInit();
+      const credential = authMod.GoogleAuthProvider.credential(idToken);
+      const result = await authMod.signInWithCredential(auth, credential);
+      return ok({ ok: true, user: userJson(result.user) });
+    },
+
     async loadUserState() {
       const user = await requireUser();
       if (!user) return ok({ ok: false, state: defaultState() });
       const { firestoreMod } = await ensureInit();
       const ref = firestoreMod.doc(db, "users", user.uid, "state", "learning");
       const snap = await firestoreMod.getDoc(ref);
-      if (!snap.exists()) return ok({ ok: true, state: defaultState() });
-      return ok({ ok: true, state: { ...defaultState(), ...snap.data() } });
+      if (!snap.exists()) return ok({ ok: true, exists: false, state: defaultState() });
+      return ok({ ok: true, exists: true, state: { ...defaultState(), ...snap.data() } });
     },
 
-    async saveUserState(stateText) {
+    async saveUserState(stateText, expectedUid) {
       const user = await requireUser();
-      if (!user) throw new Error("Sign in required.");
+      if (!user || user.uid !== expectedUid) throw new Error("Sign in required.");
       const { firestoreMod } = await ensureInit();
       const incoming = JSON.parse(stateText || "{}");
       const state = {

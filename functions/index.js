@@ -3,12 +3,19 @@ const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { defineSecret } = require("firebase-functions/params");
 const { onRequest, HttpsError } = require("firebase-functions/v2/https");
+const { workspaceApi } = require("./workspace");
 
 initializeApp();
 
 const campusSessionKey = defineSecret("CAMPUS_SESSION_KEY");
 const groqApiKey = defineSecret("GROQ_API_KEY");
 const region = "asia-south1";
+exports.erpApi = onRequest({
+  region,
+  timeoutSeconds: 45,
+  memory: "256MiB"
+}, workspaceApi);
+
 const hrmBaseUrl = "http://202.70.90.7:801/";
 const sessionLifetimeMs = 8 * 60 * 60 * 1000;
 const monthNames = {

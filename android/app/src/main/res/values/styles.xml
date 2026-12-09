@@ -1,7 +1,12 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowNoTitle">true</item>
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#2f49c7</item>
+        <item name="android:colorAccent">@color/ic_launcher_background</item>
+        <item name="android:windowBackground">@color/workspace_background</item>
+        <item name="android:statusBarColor">@color/workspace_background</item>
+        <item name="android:navigationBarColor">@color/workspace_navigation_bar</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
     </style>
 </resources>

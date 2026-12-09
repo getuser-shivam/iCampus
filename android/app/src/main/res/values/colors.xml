@@ -1,3 +1,7 @@
 <resources>
-    <color name="ic_launcher_background">#f5f7fb</color>
+    <color name="ic_launcher_background">#6440ba</color>
+    <color name="workspace_background">#f6f4f9</color>
+    <color name="workspace_text">#201931</color>
+    <color name="workspace_muted_text">#625970</color>
+    <color name="workspace_navigation_bar">#201931</color>
 </resources>

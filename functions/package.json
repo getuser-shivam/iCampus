@@ -3,11 +3,11 @@
   "private": true,
   "main": "index.js",
   "engines": {
-    "node": "20"
+    "node": "22"
   },
   "scripts": {
     "test": "node --test",
-    "check": "node --check index.js"
+    "check": "node --check index.js && node --check workspace.js"
   },
   "dependencies": {
     "firebase-admin": "^13.4.0",

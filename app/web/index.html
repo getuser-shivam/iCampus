@@ -2,41 +2,59 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#24408e">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f4f9">
+  <meta name="description" content="Classes, campus services, and study resources for RRM Campus Janakpur.">
   <title>iCampus</title>
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="stylesheet" href="/styles.css?v=20260720-icampus-cloud">
+  <link rel="stylesheet" href="/styles.css?v=20261209-workspace">
 </head>
 <body>
+  <a class="skip-link" href="#content">Skip to content</a>
   <div class="shell">
     <aside class="sidebar">
       <div class="brand">
-        <div class="brand-mark">iC</div>
+        <span class="brand-mark nav-icon" aria-hidden="true">school</span>
         <div>
           <strong>iCampus</strong>
-          <span>RRM Learning Suite</span>
+          <span>RRM Campus Janakpur</span>
         </div>
       </div>
-      <nav class="nav">
-        <button class="nav-item active" data-tab="dashboard" type="button">Dashboard</button>
-        <button class="nav-item" data-tab="attendance" type="button">Attendance</button>
-        <button class="nav-item" data-tab="coursework" type="button">CourseWork</button>
-        <button class="nav-item" data-tab="learning" type="button">Learning</button>
-        <button class="nav-item" data-tab="loksewa" type="button">Loksewa</button>
-        <button class="nav-item" data-tab="ai" type="button">AI</button>
-        <button class="nav-item" data-tab="profile" type="button">Profile</button>
-        <button class="nav-item" data-tab="settings" type="button">Settings</button>
+      <nav class="nav" aria-label="Campus workspace">
+        <div class="nav-primary">
+          <button class="nav-item active" data-tab="dashboard" type="button"><span class="nav-icon" aria-hidden="true">dashboard</span><span>Dashboard</span></button>
+          <button class="nav-item" data-tab="classes" type="button"><span class="nav-icon" aria-hidden="true">school</span><span>Classes</span></button>
+          <button class="nav-item" data-tab="planner" type="button"><span class="nav-icon" aria-hidden="true">calendar_month</span><span>Planner</span></button>
+          <button class="nav-item" data-tab="resources" type="button"><span class="nav-icon" aria-hidden="true">folder_open</span><span>Resources</span></button>
+        </div>
+        <details class="nav-more" open>
+          <summary class="nav-item"><span class="nav-icon" aria-hidden="true">menu</span><span>More</span></summary>
+          <div class="nav-secondary">
+            <div class="nav-group">
+              <p class="nav-heading">Learning</p>
+              <button class="nav-item" data-tab="coursework" type="button"><span class="nav-icon" aria-hidden="true">library_books</span><span>Syllabus</span></button>
+              <button class="nav-item" data-tab="learning" type="button"><span class="nav-icon" aria-hidden="true">school</span><span>Study Studio</span></button>
+              <button class="nav-item" data-tab="loksewa" type="button"><span class="nav-icon" aria-hidden="true">workspace_premium</span><span>Loksewa</span></button>
+              <button class="nav-item" data-tab="ai" type="button"><span class="nav-icon" aria-hidden="true">auto_awesome</span><span>AI Tutor</span></button>
+            </div>
+            <div class="nav-group">
+              <p class="nav-heading">Campus and account</p>
+              <button class="nav-item" data-tab="attendance" type="button"><span class="nav-icon" aria-hidden="true">how_to_reg</span><span>Staff Attendance</span></button>
+              <button class="nav-item" data-tab="profile" type="button"><span class="nav-icon" aria-hidden="true">person</span><span>Profile</span></button>
+              <button class="nav-item" data-tab="settings" type="button"><span class="nav-icon" aria-hidden="true">settings</span><span>Settings</span></button>
+            </div>
+          </div>
+        </details>
       </nav>
     </aside>
 
     <main class="main">
       <header class="topbar">
         <div>
-          <p class="eyebrow">RRM Campus Janakpur / Tribhuvan University</p>
+          <p class="eyebrow">Tribhuvan University · RRM Campus</p>
           <h1 id="pageTitle">iCampus</h1>
         </div>
-        <div class="actions">
+        <div class="actions learning-only">
           <select id="yearSelect" aria-label="Fiscal year"></select>
           <select id="monthSelect" aria-label="Month"></select>
           <select id="officeSelect" aria-label="Office"></select>
@@ -45,13 +63,15 @@
         </div>
       </header>
 
-      <div id="status" class="status" role="status">Loading iCampus...</div>
-      <section id="content" class="content"></section>
+      <div id="status" class="status show" role="status">Loading iCampus…</div>
+      <section id="content" class="content" aria-labelledby="pageTitle" tabindex="-1"></section>
+      <noscript><p class="status show">Enable JavaScript to open the iCampus workspace.</p></noscript>
     </main>
   </div>
 
-  <script defer src="/firebase-config.js?v=20260720-icampus-cloud"></script>
-  <script defer src="/firebase-bridge.js?v=20260720-icampus-cloud"></script>
-  <script defer src="/main.dart.js?v=20260720-icampus-cloud"></script>
+  <script defer src="/shell.js?v=20261209-workspace"></script>
+  <script defer src="/firebase-config.js?v=20261209-workspace"></script>
+  <script defer src="/firebase-bridge.js?v=20261209-workspace"></script>
+  <script defer src="/main.dart.js?v=20261209-workspace"></script>
 </body>
 </html>

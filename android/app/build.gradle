@@ -1,6 +1,10 @@
 plugins {
     id "com.android.application"
-    id "com.google.gms.google-services"
+}
+
+def googleWebClientId = providers.gradleProperty("icampusGoogleWebClientId").getOrElse("").trim()
+if (googleWebClientId && !(googleWebClientId ==~ /[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com/)) {
+    throw new GradleException("icampusGoogleWebClientId must be a Google Web OAuth client ID.")
 }
 
 android {
@@ -15,13 +19,34 @@ android {
         applicationId = "np.edu.tu.icampus"
         minSdk = 23
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.2.0"
         buildConfigField "String", "ICAMPUS_URL", "\"https://kitab-53359.web.app/\""
+        buildConfigField "String", "GOOGLE_WEB_CLIENT_ID", "\"${googleWebClientId}\""
+    }
+
+    sourceSets.main.assets.srcDir(layout.buildDirectory.dir("generated/icampusAssets"))
+}
+
+tasks.register("bundleICampusWeb", Sync) {
+    from("../../app/web") {
+        include "index.html", "**/*.js", "**/*.css", "**/*.json", "**/*.webmanifest"
+        include "assets/**"
+    }
+    into(layout.buildDirectory.dir("generated/icampusAssets/web"))
+    doFirst {
+        def compiledApp = file("../../app/web/main.dart.js")
+        if (!compiledApp.isFile() || compiledApp.length() == 0) {
+            throw new GradleException("Compile app/web/main.dart before building iCampus Android.")
+        }
     }
 }
 
+tasks.named("preBuild").configure { dependsOn("bundleICampusWeb") }
+
 dependencies {
-    implementation platform("com.google.firebase:firebase-bom:34.16.0")
-    implementation "com.google.firebase:firebase-auth"
+    implementation "androidx.webkit:webkit:1.14.0"
+    implementation "androidx.credentials:credentials:1.5.0"
+    implementation "androidx.credentials:credentials-play-services-auth:1.5.0"
+    implementation "com.google.android.libraries.identity.googleid:googleid:1.1.1"
 }

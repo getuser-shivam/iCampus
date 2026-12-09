@@ -30,6 +30,13 @@
         }
       },
       {
+        "source": "/api/erp/**",
+        "function": {
+          "functionId": "erpApi",
+          "region": "asia-south1"
+        }
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }

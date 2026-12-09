@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:html';
+import 'dart:js' as js;
 import 'dart:js_util' as js_util;
+
+part 'workspace.dart';
 
 final _htmlEscape = HtmlEscape();
 
@@ -12,25 +15,32 @@ Map<String, dynamic> _loksewa = {};
 Map<String, dynamic> _endpoints = {};
 Map<String, dynamic> _firebaseUser = {};
 String _activeTab = 'dashboard';
-String _syncMode = 'local';
 String _campusSyncStatus = 'Campus attendance endpoint pending';
 String _learningSyncStatus = 'Learning endpoint pending';
 String _campusSession = '';
+bool _campusGatewayReady = false;
+bool _authLoading = true;
+bool _campusLoading = false;
+int _campusRevision = 0;
+Future<void> _learningWrite = Future.value();
+final Map<String, Completer<String>> _nativeCampusRequests = {};
 
 void main() {
-  _campusSession = window.sessionStorage['icampusCampusSession'] ?? '';
+  _registerNativeCampusCallback();
+  if (!_hasNativeCampusBridge()) {
+    _campusSession = window.sessionStorage['icampusCampusSession'] ?? '';
+  }
+  _learningState = {
+    ..._defaultLearningState(),
+    ..._localObject(_learningCacheKey),
+  };
   final hashTab = window.location.hash.replaceFirst('#', '');
   if (hashTab.isNotEmpty) _activeTab = _normalizeTab(hashTab);
 
   querySelectorAll('[data-tab]').forEach((element) {
     element.onClick.listen((event) {
       event.preventDefault();
-      _activeTab = _normalizeTab(
-        element.getAttribute('data-tab') ?? 'dashboard',
-      );
-      window.location.hash = _activeTab;
-      _saveLastOpened();
-      _render();
+      _navigate(element.getAttribute('data-tab') ?? 'dashboard');
     });
   });
 
@@ -40,18 +50,27 @@ void main() {
     '#officeSelect',
     '#employeeSelect',
   ]) {
-    querySelector(id)?.onChange.listen((_) => _loadData());
+    querySelector(id)?.onChange.listen((_) => _refreshCampus());
   }
-  querySelector('#refreshBtn')?.onClick.listen((_) => _loadData());
+  querySelector('#refreshBtn')?.onClick.listen((_) => _refreshCampus());
   window.onHashChange.listen((_) {
-    final tab = window.location.hash.replaceFirst('#', '');
-    if (tab.isNotEmpty) {
-      _activeTab = _normalizeTab(tab);
+    final tab = _normalizeTab(window.location.hash.replaceFirst('#', ''));
+    if (tab != _activeTab) {
+      _activeTab = tab;
       _render();
     }
   });
 
-  _loadData();
+  _startApp();
+}
+
+void _navigate(String tab) {
+  final next = _normalizeTab(tab);
+  final changed = next != _activeTab;
+  _activeTab = next;
+  if (window.location.hash != '#$next') window.location.hash = next;
+  _render();
+  if (changed) window.scrollTo(0, 0);
 }
 
 String _normalizeTab(String tab) {
@@ -63,103 +82,294 @@ String _normalizeTab(String tab) {
       return 'attendance';
     case 'darshan':
       return 'coursework';
-    default:
+    case 'dashboard':
+    case 'classes':
+    case 'planner':
+    case 'resources':
+    case 'attendance':
+    case 'coursework':
+    case 'learning':
+    case 'loksewa':
+    case 'ai':
+    case 'profile':
+    case 'settings':
       return tab;
+    default:
+      return 'dashboard';
   }
 }
 
-Future<void> _loadData() async {
-  _setStatus('iCampus services sync हुँदैछन्...', true);
-  if (await _tryLoadFirebaseData()) return;
-
-  await _loadLocalDevelopmentData();
+Future<void> _startApp() async {
+  _render();
+  await Future.wait([
+    _restoreLearningAccount(),
+    _loadCatalog(),
+    _restoreCampus(),
+  ]);
 }
 
-Future<void> _loadLocalDevelopmentData() async {
+Future<void> _loadCatalog() async {
   try {
-    _syncMode = 'local';
-    await Future.wait([
-      _loadLearningDomainFromLocalOrStatic(),
-      _loadCampusDomainFromCampusEndpoint(),
-    ]);
-  } finally {
-    _populateControls();
-    _render();
-  }
-}
-
-Future<bool> _tryLoadFirebaseData() async {
-  if (!_hasFirebaseBridge()) return false;
-  try {
-    final init = await _firebaseJson(
-      'init',
-    ).timeout(const Duration(seconds: 8));
-    _firebaseUser = _asMap(init['user']);
-    _syncMode = 'firebase';
-
     final results = await Future.wait([
       _loadStaticJson('/data/coursework.json'),
       _loadStaticJson('/data/loksewa.json'),
       _loadStaticJson('/data/endpoints.json'),
-      _firebaseJson('loadUserState'),
-    ]).timeout(const Duration(seconds: 10));
-    _coursework = _asMap(results[0]);
-    _loksewa = _asMap(results[1]);
-    _endpoints = _asMap(results[2]);
-    _coursework['aiEnabled'] = true;
-    _learningState = _asMap(results[3]['state']);
-    if (_learningState.isEmpty) _learningState = _defaultLearningState();
-    _learningSyncStatus = _firebaseUser.isEmpty
-        ? 'Learning catalog ready; Google Sign-in is only for CourseWork progress sync'
-        : 'Learning endpoint ready: Firebase catalog + Firestore CourseWork progress';
-
-    await _loadCampusDomainFromCampusEndpoint();
-
-    _populateControls();
+    ]);
+    _coursework = results[0];
+    _loksewa = results[1];
+    _endpoints = results[2];
     _render();
+    unawaited(_checkLearningService());
+  } catch (_) {
+    _setStatus(
+      'Some study materials could not be loaded. Refresh to retry.',
+      true,
+    );
+  }
+}
+
+Future<void> _restoreCampus() async {
+  if (_hasNativeCampusBridge()) {
+    try {
+      final state = _asMap(jsonDecode(await _nativeCampusRequest('status')));
+      if (state['signedIn'] == true) _campusSession = 'native-phone';
+    } catch (_) {
+      _campusSyncStatus = 'Could not restore your campus session.';
+    }
+  }
+  await _refreshCampus();
+}
+
+String get _learningCacheKey =>
+    'icampus.learning.${_firebaseUser['uid'] ?? 'guest'}';
+
+Map<String, dynamic> _localObject(String key) {
+  try {
+    return _asMap(jsonDecode(window.localStorage[key] ?? '{}'));
+  } catch (_) {
+    return {};
+  }
+}
+
+bool _writeLocalObject(String key, Map<String, dynamic> value) {
+  try {
+    window.localStorage[key] = jsonEncode(value);
     return true;
-  } catch (error) {
-    _firebaseUser = {};
-    _setStatus('Firebase fallback: $error', true);
+  } catch (_) {
     return false;
   }
 }
 
-Future<void> _loadLearningDomainFromLocalOrStatic() async {
-  final results = await Future.wait([
-    _loadStaticJson('/data/coursework.json'),
-    _loadStaticJson('/data/loksewa.json'),
-    _loadStaticJson('/data/endpoints.json'),
-  ]);
-  _coursework = _asMap(results[0]);
-  _loksewa = _asMap(results[1]);
-  _endpoints = _asMap(results[2]);
-  if (_learningState.isEmpty) _learningState = _defaultLearningState();
-  _learningSyncStatus =
-      'Learning catalog ready. Sign in with Google only to sync Learning progress and use AI.';
+Future<void> _restoreLearningAccount() async {
+  Map<String, dynamic> user = {};
+  try {
+    final init = await _firebaseJson(
+      'init',
+    ).timeout(const Duration(seconds: 8));
+    user = _asMap(init['user']);
+  } catch (_) {}
+  await _setLearningAccount(user);
 }
 
-Future<void> _loadCampusDomainFromCampusEndpoint() async {
+Future<void> _setLearningAccount(Map<String, dynamic> user) async {
+  if (_firebaseUser['uid'] != user['uid']) _clearWorkspace();
+  _firebaseUser = user;
+  final key = _learningCacheKey;
+  final cached = _localObject(key);
+  _learningState = {..._defaultLearningState(), ...cached};
+  _authLoading = false;
+  _learningSyncStatus = user.isEmpty
+      ? 'Study progress is saved on this device.'
+      : 'Opening your learning account…';
+  _render();
+  if (user.isEmpty) return;
+  await Future.wait([
+    _loadWorkspace().then((_) {
+      if (key == _learningCacheKey &&
+          const {
+            'classes',
+            'dashboard',
+            'planner',
+            'resources',
+            'profile',
+          }.contains(_activeTab))
+        _render();
+    }),
+    _loadLearningState(key, cached),
+  ]);
+}
+
+Future<void> _loadLearningState(String key, Map<String, dynamic> cached) async {
+  try {
+    if (_localObject('$key.pending').isNotEmpty) {
+      await _saveLearningState(renderAfter: false);
+      return;
+    }
+    final result = await _firebaseJson(
+      'loadUserState',
+    ).timeout(const Duration(seconds: 8));
+    if (key != _learningCacheKey ||
+        _localObject(key)['updatedAt'] != cached['updatedAt'])
+      return;
+    if (result['ok'] != true) throw StateError('Learning sync unavailable');
+    final cloud = _asMap(result['state']);
+    if (cloud.isNotEmpty && result['exists'] != false) {
+      _learningState = {..._defaultLearningState(), ...cloud};
+      _writeLocalObject(key, _learningState);
+    }
+    _learningSyncStatus = 'Learning progress is synced to your account.';
+    if (const {
+      'settings',
+      'dashboard',
+      'learning',
+      'resources',
+      'profile',
+    }.contains(_activeTab))
+      _render();
+  } catch (_) {
+    if (key == _learningCacheKey) {
+      _learningSyncStatus =
+          'Cloud sync is unavailable. Recent progress is available on this device.';
+      _refreshDomainStatus();
+    }
+  }
+}
+
+Future<void> _checkLearningService() async {
+  try {
+    final raw = await HttpRequest.getString(
+      _learningApiUrl('/health'),
+    ).timeout(const Duration(seconds: 6));
+    final status = _asMap(jsonDecode(raw));
+    _coursework['aiService'] = status['ok'] == true;
+  } catch (_) {
+    _coursework['aiService'] = false;
+  }
+  querySelector('#aiServiceStatus')?.text = _aiServiceMessage();
+}
+
+Future<void> _refreshCampus() async {
+  final revision = ++_campusRevision;
+  _campusLoading = true;
+  if (_activeTab == 'attendance') _setStatus('Loading staff attendance…', true);
+  try {
+    await _loadCampusDomainFromCampusEndpoint(revision);
+  } finally {
+    if (_campusRevision == revision) {
+      _campusLoading = false;
+      _populateControls();
+      if (_activeTab == 'attendance' || _activeTab == 'profile') _render();
+    }
+  }
+}
+
+Future<void> _loadCampusDomainFromCampusEndpoint(int revision) async {
   if (!_hasCampusSession()) {
-    _data = _emptyAttendanceData();
-    _campusSyncStatus =
-        'Campus attendance is separate. Sign in with your Campus HRM account to load it.';
+    _data = {};
+    await _checkCampusGateway();
     return;
   }
   final base = _campusApiBase();
   try {
     final export = await _campusGet(_exportUrl());
+    if (revision != _campusRevision) return;
     _data = _asMap(jsonDecode(export));
-    _campusSyncStatus = base.isEmpty
+    _campusSyncStatus = _hasNativeCampusBridge()
+        ? 'Live RRM Campus attendance loaded directly on this phone.'
+        : base.isEmpty
         ? 'Campus attendance endpoint ready: same-origin HRM proxy'
         : 'Campus attendance endpoint ready: $base';
   } catch (error) {
+    if (revision != _campusRevision) return;
     if ('$error'.contains('401')) _clearCampusSession();
-    _data = _emptyAttendanceData();
+    _data = {};
     final target = base.isEmpty ? 'same-origin campus gateway' : '$base/export';
     _campusSyncStatus =
         'Campus attendance is unavailable at $target. '
         'Sign in again with Campus HRM or try again shortly.';
+  }
+}
+
+Future<void> _checkCampusGateway() async {
+  if (_hasNativeCampusBridge()) {
+    _campusGatewayReady = true;
+    _campusSyncStatus =
+        'Campus HRM is available through the Android connector.';
+    return;
+  }
+  try {
+    final text = await HttpRequest.getString(
+      _campusApiUrl('/health'),
+    ).timeout(const Duration(seconds: 8));
+    final response = _asMap(jsonDecode(text));
+    _campusGatewayReady = response['ok'] == true;
+    _campusSyncStatus = _campusGatewayReady
+        ? 'RRM Campus HRM gateway is ready.'
+        : 'RRM Campus HRM gateway is not ready yet.';
+  } catch (_) {
+    _campusGatewayReady = false;
+    _campusSyncStatus =
+        'The web attendance service is unavailable. Try the Android app.';
+  }
+}
+
+bool _hasNativeCampusBridge() =>
+    js_util.hasProperty(js_util.globalThis, 'AndroidCampus');
+
+bool _canSignInWithNativeGoogle() {
+  if (!_hasNativeCampusBridge()) return false;
+  final bridge = js_util.getProperty(js_util.globalThis, 'AndroidCampus');
+  return js_util.hasProperty(bridge, 'canSignInWithGoogle') &&
+      js_util.callMethod(bridge, 'canSignInWithGoogle', const []) == true;
+}
+
+Future<Map<String, dynamic>> _signInWithGoogle() async {
+  if (!_canSignInWithNativeGoogle()) return _firebaseJson('signIn');
+  final response = _asMap(
+    jsonDecode(await _nativeCampusRequest('googleSignIn')),
+  );
+  if (response['cancelled'] == true) return response;
+  final idToken = response['idToken'];
+  if (response['ok'] != true || idToken is! String || idToken.isEmpty) {
+    throw const _WorkspaceException(
+      'Could not sign in with Google. Try again.',
+    );
+  }
+  return _firebaseJson('signInWithGoogleIdToken', [idToken]);
+}
+
+void _registerNativeCampusCallback() {
+  if (!_hasNativeCampusBridge()) return;
+  js_util.setProperty(
+    js_util.globalThis,
+    '__iCampusCampusResult',
+    js.allowInterop((String requestId, String payload) {
+      final completer = _nativeCampusRequests.remove(requestId);
+      if (completer != null && !completer.isCompleted)
+        completer.complete(payload);
+    }),
+  );
+}
+
+Future<String> _nativeCampusRequest(
+  String method, [
+  Map<String, dynamic> payload = const {},
+]) async {
+  if (!_hasNativeCampusBridge()) {
+    throw StateError('Campus phone connector is unavailable.');
+  }
+  final bridge = js_util.getProperty(js_util.globalThis, 'AndroidCampus');
+  final requestId =
+      '${js_util.callMethod(bridge, method, [jsonEncode(payload)])}';
+  if (requestId.isEmpty || requestId == 'null') {
+    throw StateError('Campus phone connector could not start the request.');
+  }
+  final completer = Completer<String>();
+  _nativeCampusRequests[requestId] = completer;
+  try {
+    return await completer.future.timeout(const Duration(seconds: 90));
+  } finally {
+    _nativeCampusRequests.remove(requestId);
   }
 }
 
@@ -175,7 +385,7 @@ String _campusApiBase() {
 
   final configured = _asMap(_endpoints['campus'])['apiBase'];
   final configuredText = configured == null ? '' : '$configured'.trim();
-  if (configuredText.isEmpty || configuredText == 'null') return '';
+  if (configuredText.isEmpty || configuredText == 'null') return '/api/campus';
   return configuredText.replaceFirst(RegExp(r'/$'), '');
 }
 
@@ -198,7 +408,8 @@ String _learningApiBase() {
 
   final configured = _asMap(_endpoints['learning'])['apiBase'];
   final configuredText = configured == null ? '' : '$configured'.trim();
-  if (configuredText.isEmpty || configuredText == 'null') return '';
+  if (configuredText.isEmpty || configuredText == 'null')
+    return '/api/learning';
   return configuredText.replaceFirst(RegExp(r'/$'), '');
 }
 
@@ -227,7 +438,7 @@ Future<Map<String, dynamic>> _firebaseJson(
 
 Future<Map<String, String>> _learningHeaders() async {
   if (_firebaseUser.isEmpty || !_hasFirebaseBridge()) {
-    throw StateError('Sign in with Google to use Learning AI.');
+    throw const _WorkspaceException('Sign in to your learning account first.');
   }
   final token = await _firebaseJson('getIdToken');
   final idToken = '${token['token'] ?? ''}'.trim();
@@ -239,8 +450,22 @@ Future<Map<String, String>> _learningHeaders() async {
   };
 }
 
+Future<Map<String, String>> _aiHeaders() {
+  if (_coursework['aiService'] != true) {
+    throw const _WorkspaceException(
+      'The online tutor is unavailable. Try the practice questions in Study Studio.',
+    );
+  }
+  return _learningHeaders();
+}
+
+String _feedbackMessage(Object error, String fallback) =>
+    error is _WorkspaceException ? error.message : fallback;
+
 Future<Map<String, dynamic>> _loadStaticJson(String url) async {
-  final text = await HttpRequest.getString(url);
+  final text = await HttpRequest.getString(
+    url,
+  ).timeout(const Duration(seconds: 10));
   return _asMap(jsonDecode(text));
 }
 
@@ -256,82 +481,10 @@ Map<String, dynamic> _defaultLearningState() {
   };
 }
 
-Map<String, dynamic> _emptyAttendanceData() {
-  final now = DateTime.now();
-  final iso = now.toIso8601String().substring(0, 10);
-  return {
-    'defaults': {
-      'year': '2083/84',
-      'month': '${now.month}',
-      'monthName': 'Campus endpoint',
-      'office': 'rrm-campus-janakpur',
-      'employee': '315037',
-      'datefrom': iso,
-      'dateto': iso,
-    },
-    'fiscalYears': [
-      {'Id': '2083/84', 'Name': '2083/84'},
-    ],
-    'monthNames': {for (var i = 1; i <= 12; i++) '$i': '$i'},
-    'offices': {
-      'OfficeDetail': [
-        {'Id': 'rrm-campus-janakpur', 'Name': 'RRM Campus Janakpur'},
-      ],
-    },
-    'employees': [
-      {'Id': '315037', 'EmployeeNo': '315037', 'Name': 'iCampus Student'},
-    ],
-    'dashboard': {
-      'EmployeeDetail': [
-        {'Name': 'iCampus Student', 'EmployeeNo': '315037'},
-      ],
-    },
-    'profile': {
-      'EmployeeDetail': [
-        {
-          'Name': 'iCampus Student',
-          'EmployeeNo': '315037',
-          'OfficeName': 'RRM Campus Janakpur',
-          'DepartmentName': 'Darshan Shastra',
-          'DesignationName': 'Student',
-        },
-      ],
-    },
-    'attendanceReport': [
-      {
-        'employeeAttendanceReport': [
-          {
-            'BasicDetail': [
-              {
-                'EmployeeName': 'iCampus Student',
-                'DesignationName': 'Student',
-                'DepartmentName': 'Darshan Shastra',
-                'ReportTitle': 'RRM Campus Janakpur',
-              },
-            ],
-            'AttendanceDetail': [
-              {
-                'Day': 0,
-                'Present': 0,
-                'Absent': 0,
-                'Leave': 0,
-                'Visit': 0,
-                'Field': 0,
-                'Holiday': 0,
-                'WeekOff': 0,
-              },
-            ],
-            'AttendanceSummary': <dynamic>[],
-          },
-        ],
-      },
-    ],
-  };
-}
-
 String _exportUrl() {
   final campus = _asMap(_endpoints['campus']);
   final path = '${campus['exportPath'] ?? '/export'}';
+  if (_data.isEmpty) return path;
   final params = <String, String>{};
   void add(String key, String selector) {
     final value = (querySelector(selector) as SelectElement?)?.value ?? '';
@@ -354,11 +507,21 @@ String _exportUrl() {
 bool _hasCampusSession() => _campusSession.trim().isNotEmpty;
 
 Future<String> _campusGet(String path) async {
+  if (_hasNativeCampusBridge()) {
+    final text = await _nativeCampusRequest('exportAttendance', {'path': path});
+    final response = _asMap(jsonDecode(text));
+    if (response['ok'] == false) {
+      throw StateError(
+        '${response['status'] ?? ''} ${response['error'] ?? 'Campus HRM request failed.'}',
+      );
+    }
+    return text;
+  }
   final request = await HttpRequest.request(
     _campusApiUrl(path),
     method: 'GET',
     requestHeaders: {'Authorization': 'Bearer $_campusSession'},
-  );
+  ).timeout(const Duration(seconds: 20));
   return request.responseText ?? '';
 }
 
@@ -368,6 +531,12 @@ String _campusSessionUrl() {
 }
 
 void _clearCampusSession() {
+  if (_hasNativeCampusBridge()) {
+    try {
+      final bridge = js_util.getProperty(js_util.globalThis, 'AndroidCampus');
+      js_util.callMethod(bridge, 'signOut', const []);
+    } catch (_) {}
+  }
   _campusSession = '';
   window.sessionStorage.remove('icampusCampusSession');
 }
@@ -440,57 +609,47 @@ void _fillSelect(
 }
 
 void _render() {
+  document.documentElement?.setAttribute(
+    'data-theme',
+    '${_asMap(_learningState['settings'])['theme'] ?? 'system'}',
+  );
   _syncNav();
   _syncTopbarControls();
   _refreshDomainStatus();
   final title = querySelector('#pageTitle');
   if (title != null) title.text = _titleFor(_activeTab);
 
-  switch (_activeTab) {
-    case 'attendance':
-      _setContent(_renderAttendance());
-      Timer.run(_attachPageActions);
-      break;
-    case 'coursework':
-      _setContent(_renderCoursework());
-      Timer.run(_attachPageActions);
-      break;
-    case 'learning':
-      _setContent(_renderLearning());
-      Timer.run(_attachPageActions);
-      break;
-    case 'loksewa':
-      _setContent(_renderLoksewa());
-      Timer.run(_attachPageActions);
-      break;
-    case 'ai':
-      _setContent(_renderAiLab());
-      Timer.run(_attachPageActions);
-      break;
-    case 'profile':
-      _setContent(_renderProfile());
-      break;
-    case 'settings':
-      _setContent(_renderSettings());
-      Timer.run(_attachPageActions);
-      break;
-    case 'dashboard':
-    default:
-      _setContent(_renderDashboard());
-      Timer.run(_attachPageActions);
-      break;
-  }
+  _setContent(switch (_activeTab) {
+    'attendance' => _renderAttendance(),
+    'coursework' => _renderCoursework(),
+    'learning' => _renderLearning(),
+    'loksewa' => _renderLoksewa(),
+    'ai' => _renderAiLab(),
+    'profile' => _renderProfile(),
+    'settings' => _renderSettings(),
+    'classes' => _renderClasses(),
+    'planner' => _renderPlanner(),
+    'resources' => _renderResources(),
+    _ => _renderDashboard(),
+  });
+  _attachPageActions();
 }
 
 String _titleFor(String tab) {
   final language = _language();
   switch (tab) {
     case 'attendance':
-      return language == 'ne' ? 'हाजिरी' : 'Attendance';
+      return language == 'ne' ? 'हाजिरी' : 'Staff attendance';
+    case 'classes':
+      return _isLecturer ? 'Teaching' : 'Classes';
+    case 'planner':
+      return 'Planner';
+    case 'resources':
+      return 'Resources';
     case 'coursework':
-      return language == 'ne' ? 'CourseWork सूचना' : 'CourseWork';
+      return language == 'ne' ? 'पाठ्यक्रम' : 'Syllabus';
     case 'learning':
-      return language == 'ne' ? 'अध्ययन' : 'Learning';
+      return language == 'ne' ? 'अध्ययन' : 'Study Studio';
     case 'loksewa':
       return language == 'ne' ? 'लोकसेवा' : 'Loksewa';
     case 'ai':
@@ -500,7 +659,7 @@ String _titleFor(String tab) {
     case 'settings':
       return language == 'ne' ? 'सेटिङ' : 'Settings';
     default:
-      return 'iCampus';
+      return 'Dashboard';
   }
 }
 
@@ -508,6 +667,11 @@ void _syncNav() {
   querySelectorAll('[data-tab]').forEach((element) {
     final active = element.getAttribute('data-tab') == _activeTab;
     element.classes.toggle('active', active);
+    if (active) {
+      element.setAttribute('aria-current', 'page');
+    } else {
+      element.removeAttribute('aria-current');
+    }
   });
 }
 
@@ -515,10 +679,11 @@ void _syncTopbarControls() {
   final actions = querySelector('.actions');
   if (actions == null) return;
   actions.classes.toggle('learning-only', !_usesCampusSelectors(_activeTab));
+  (querySelector('#refreshBtn') as ButtonElement?)?.disabled = _campusLoading;
 }
 
 bool _usesCampusSelectors(String tab) {
-  return tab == 'dashboard' || tab == 'attendance' || tab == 'profile';
+  return tab == 'attendance' && _hasCampusSession();
 }
 
 void _refreshDomainStatus() {
@@ -529,100 +694,24 @@ void _refreshDomainStatus() {
 String _domainStatus() {
   switch (_activeTab) {
     case 'attendance':
-    case 'profile':
-      return _campusSyncStatus;
-    case 'coursework':
-    case 'learning':
-    case 'loksewa':
-    case 'ai':
-      return _learningSyncStatus;
+      return _campusLoading ? 'Loading staff attendance…' : _campusSyncStatus;
     case 'settings':
-      return 'Campus: $_campusSyncStatus / Learning: $_learningSyncStatus';
-    case 'dashboard':
+      return _learningSyncStatus;
     default:
-      return 'Campus: $_campusSyncStatus / Learning: $_learningSyncStatus';
+      return '';
   }
 }
 
-String _renderDashboard() {
-  final employee = _employee();
-  final summary = _attendanceSummary();
-  final basic = _firstMap(_report()['BasicDetail']);
-  final defaults = _asMap(_data['defaults']);
-  final today = _todayOrLatestRow();
-  final aiEnabled = _coursework['aiEnabled'] == true;
-  final completed = _stateList('completedLessons').length;
-  final totalLessons = _lessons().length;
-  final pct = totalLessons == 0 ? 0 : (completed / totalLessons * 100).round();
-  final employeeName = employee['Name'] ?? basic['EmployeeName'] ?? 'Student';
-  final language = _language();
-  final greeting = language == 'en'
-      ? 'Welcome, $employeeName'
-      : 'नमस्ते, $employeeName';
-  final heroCopy = language == 'en'
-      ? 'Attendance, CourseWork, Learning, Loksewa, and AI Tutor in one place.'
-      : 'हाजिरी, CourseWork, Learning, Loksewa र AI Tutor एउटै ठाउँमा।';
-  final period = [
-    defaults['monthName'],
-    '${defaults['datefrom'] ?? ''} to ${defaults['dateto'] ?? ''}',
-  ].where((value) => '$value'.trim().isNotEmpty).join(' / ');
-
-  return '''
-    <section class="app-hero">
-      <div>
-        <p class="eyebrow">RRM Campus Janakpur / TU HRM</p>
-        <h2>${_h(greeting)}</h2>
-        <p>${_h(heroCopy)}</p>
-      </div>
-      <div class="hero-stat">
-        <span>${_t('AI अवस्था', 'AI status')}</span>
-        <strong>${aiEnabled ? 'Active' : 'Setup'}</strong>
-      </div>
-    </section>
-
-    <div class="grid four">
-      ${_metric(_t('उपस्थित', 'Present'), summary['Present'], 'present')}
-      ${_metric(_t('अनुपस्थित', 'Absent'), summary['Absent'], 'absent')}
-      ${_metric(_t('बिदा', 'Leave'), summary['Leave'], 'leave')}
-      ${_metric(_t('अध्ययन', 'Learning'), '$pct%', '')}
-    </div>
-
-    <div class="grid two">
-      <div class="panel">
-        <div class="section-head">
-          <div>
-            <h2>${_t('आज / पछिल्लो हाजिरी', 'Today / latest attendance')}</h2>
-            <p class="muted">${_h(period)}</p>
-          </div>
-          ${_statusTag(today)}
-        </div>
-        <div class="key-values">
-          ${_kv(_t('मिति', 'Date'), _dateOnly(today['Date']))}
-          ${_kv(_t('दिन', 'Day'), _weekday(today['WeekDay']))}
-          ${_kv(_t('Check In', 'Check In'), today['CheckIn'])}
-          ${_kv(_t('Check Out', 'Check Out'), today['CheckOut'])}
-        </div>
-      </div>
-      <div class="panel">
-        <h2>${_t('Course progress', 'Course progress')}</h2>
-        <div class="progress-ring" style="--value:${pct.clamp(0, 100)}">
-          <strong>$pct%</strong>
-          <span>${_t('पूरा', 'complete')}</span>
-        </div>
-        <p class="muted">${_t('$completed / $totalLessons lesson पूरा', '$completed / $totalLessons lessons complete')}</p>
-      </div>
-    </div>
-
-    <div class="grid three">
-      ${_quickNavCard('attendance', _t('हाजिरी हेर्नुहोस्', 'View attendance'), _t('Calendar, trends, report', 'Calendar, trends, report'))}
-      ${_quickNavCard('coursework', _t('CourseWork सूचना', 'CourseWork info'), _t('Syllabus, notices, glossary', 'Syllabus, notices, glossary'))}
-      ${_quickNavCard('learning', _t('अध्ययन सुरु गर्नुहोस्', 'Start learning'), _t('Lessons, tests, notes', 'Lessons, tests, notes'))}
-    </div>
-  ''';
-}
-
 String _renderAttendance() {
-  if (!_hasCampusSession()) return _renderCampusSignIn();
+  if (_campusLoading && _data.isEmpty)
+    return '<p role="status">Checking campus session…</p>';
+  if (!_hasCampusSession()) return _renderCampusSignInV2();
+  if (_report().isEmpty) {
+    return _workspaceEmpty(
+      'No attendance report loaded',
+      'Refresh to retry your Campus HRM connection.',
+    );
+  }
   final summary = _attendanceSummary();
   final rows = _attendanceRows();
   final defaults = _asMap(_data['defaults']);
@@ -685,30 +774,32 @@ String _renderAttendance() {
   ''';
 }
 
-String _renderCampusSignIn() {
+String _renderCampusSignInV2() {
+  final phoneConnector = _hasNativeCampusBridge();
+  final gatewayMessage = phoneConnector
+      ? 'This phone connects directly to the RRM Campus HRM server.'
+      : _campusGatewayReady
+      ? 'Connect your RRM Campus HRM account.'
+      : 'The browser attendance service is unavailable. Try the Android app.';
   return '''
-    <section class="campus-access">
+    <section class="campus-access personal-access">
       <div class="campus-access-copy">
-        <p class="eyebrow">Independent campus system</p>
-        <h2>${_t('Campus HRM मा प्रवेश गर्नुहोस्', 'Connect Campus HRM')}</h2>
-        <p>${_t('हाजिरी Campus HRM बाट मात्र आउँछ। Google वा Learning Account सँग यसलाई जोडिँदैन।', 'Attendance comes only from Campus HRM. It is not connected to Google or your Learning account.')}</p>
-        <div class="security-points">
-          <span>${_t('अलग Campus login', 'Separate Campus login')}</span>
-          <span>${_t('८ घण्टाको सुरक्षित session', 'Secure 8-hour session')}</span>
-          <span>${_t('Firestore मा password भण्डारण हुँदैन', 'Password is never stored in Firestore')}</span>
-        </div>
+        <h2>Connect staff attendance</h2>
+        <p>${_h(gatewayMessage)}</p>
       </div>
       <form id="campusSignInForm" class="campus-form">
-        <label for="campusUsername">${_t('HRM प्रयोगकर्ता नाम', 'HRM username')}</label>
-        <input id="campusUsername" class="text-input" type="text" autocomplete="username" inputmode="numeric" required>
-        <label for="campusPassword">${_t('HRM पासवर्ड', 'HRM password')}</label>
-        <input id="campusPassword" class="text-input" type="password" autocomplete="current-password" required>
-        <button id="campusSignInBtn" class="primary" type="submit">${_t('हाजिरी खोल्नुहोस्', 'Open attendance')}</button>
-        <p class="form-note">${_t('यो login केवल तपाईंको device session का लागि हो।', 'This sign-in is only for this device session.')}</p>
+        <label for="campusUsername">HRM username</label>
+        <input id="campusUsername" class="text-input" type="text" autocomplete="username" value="315037" maxlength="80" required>
+        <label for="campusPassword">HRM password</label>
+        <input id="campusPassword" class="text-input" type="password" autocomplete="current-password" maxlength="200" required>
+        ${phoneConnector ? '<label class="workspace-actions"><input id="campusRemember" type="checkbox"> Keep me signed in on this phone for up to 8 hours</label>' : ''}
+        <button id="campusSignInBtn" class="primary" type="submit" ${_gatewayDisabled ? 'disabled' : ''}>Sign in to HRM</button>
       </form>
     </section>
   ''';
 }
+
+bool get _gatewayDisabled => !_hasNativeCampusBridge() && !_campusGatewayReady;
 
 String _renderCoursework() {
   final info = _asMap(_coursework['information']);
@@ -722,7 +813,6 @@ String _renderCoursework() {
   return '''
     <section class="app-hero coursework-hero">
       <div>
-        <p class="eyebrow">Learning endpoint / CourseWork Information</p>
         <h2>${_h(_headline(hero['ne'] ?? 'दर्शनशास्त्र', hero['en'] ?? 'Philosophy'))}</h2>
         <p>${_h(hero['detail'])}</p>
       </div>
@@ -784,11 +874,10 @@ String _renderLearning() {
   return '''
     <section class="sub-hero">
       <div>
-        <p class="eyebrow">Learning endpoint / TutorialPoint style</p>
         <h2>${_h(_headline('दर्शनशास्त्र Learning Studio', 'Philosophy Learning Studio'))}</h2>
         <p>${_t('Lessons, notes, books, questions, mock tests, QA, and YouTube references.', 'Lessons, notes, books, questions, mock tests, QA, and YouTube references.')}</p>
       </div>
-      <button class="primary generate-test" data-topic="दर्शनशास्त्र Foundation" type="button">${_t('AI Test बनाउनुहोस्', 'Generate AI Test')}</button>
+      <button class="primary generate-test" data-topic="दर्शनशास्त्र Foundation" type="button">${_t('अभ्यास सुरु गर्नुहोस्', 'Start practice')}</button>
     </section>
 
     <div class="topic-row">
@@ -834,8 +923,8 @@ String _renderLearning() {
     </div>
 
     <div class="panel">
-      <h2>${_t('Generated test / result', 'Generated test / result')}</h2>
-      <div id="testResult" class="ai-answer light">${_t('Topic chip वा Generate AI Test थिचेपछि test यहाँ देखिन्छ।', 'A generated test will appear here after selecting a topic.')}</div>
+      <h2>${_t('अभ्यास', 'Practice')}</h2>
+      <div id="testResult" class="ai-answer light" aria-live="polite">${_t('अभ्यास सुरु गर्न विषय छान्नुहोस्।', 'Choose a topic to open practice questions.')}</div>
     </div>
   ''';
 }
@@ -849,7 +938,6 @@ String _renderLoksewa() {
   return '''
     <section class="app-hero loksewa-hero">
       <div>
-        <p class="eyebrow">Learning endpoint / PSC Lok Sewa</p>
         <h2>${_h(_headline('लोकसेवा तयारी केन्द्र', 'Loksewa Preparation Centre'))}</h2>
         <p>${_t('दर्शनशास्त्र, ethics, reasoning, governance, essay/interview practice, र official PSC links।', 'Philosophy, ethics, reasoning, governance, essay/interview practice, and official PSC links.')}</p>
       </div>
@@ -874,17 +962,16 @@ String _renderLoksewa() {
         </div>
       </div>
     </div>
+    <div class="panel"><h2>Practice</h2><div id="testResult" class="ai-answer light" aria-live="polite">Open a mock test to begin.</div></div>
   ''';
 }
 
 String _renderAiLab() {
-  final aiEnabled = _coursework['aiEnabled'] == true;
   return '''
     <section class="sub-hero">
       <div>
-        <p class="eyebrow">Groq AI / Server side</p>
         <h2>${_t('AI Tutor Lab', 'AI Tutor Lab')}</h2>
-        <p>${aiEnabled ? _t('Ask, translation, test generation, र answer grading सक्रिय छन्।', 'Ask, translation, test generation, and answer grading are active.') : _t('GROQ_API_KEY नहुँदा fallback mode चल्छ।', 'Fallback mode is active until GROQ_API_KEY is set.')}</p>
+        <p id="aiServiceStatus">${_h(_aiServiceMessage())}</p>
       </div>
     </section>
 
@@ -924,8 +1011,25 @@ String _renderAiLab() {
   ''';
 }
 
+String _aiServiceMessage() => switch (_coursework['aiService']) {
+  true =>
+    'Ask a course question, translate a passage, or get feedback on a practice answer.',
+  false =>
+    'The online tutor is currently unavailable. You can still open practice questions in Study Studio.',
+  _ => 'Checking the online tutor connection…',
+};
+
 String _renderProfile() {
-  if (!_hasCampusSession()) return _renderCampusSignIn();
+  final identity =
+      '''
+    <section class="panel workspace-section">
+      <h2>${_h(_firebaseUser['displayName'] ?? 'Learning profile')}</h2>
+      ${_firebaseUser.isEmpty ? '<p class="muted">Sign in for access to your classes and account progress.</p>' : '''
+        <p>${_h(_firebaseUser['email'])}</p>
+        ${_workspace.isEmpty ? '' : '<span class="workspace-pill">${_isLecturer ? 'Lecturer' : 'Student'}</span>'}'''}
+      <div class="workspace-actions">${_accountAction()}</div>
+    </section>''';
+  if (!_hasCampusSession()) return identity;
   final profile = _profile();
   final employee = _firstMap(profile['EmployeeDetail']);
   final basic = _firstMap(_report()['BasicDetail']);
@@ -936,6 +1040,7 @@ String _renderProfile() {
   final education = _asList(profile['EmployeeEducationDetail']);
 
   return '''
+    $identity
     <div class="panel">
       <h2>${_h(employee['Name'] ?? 'Employee Profile')}</h2>
       <div class="key-values">
@@ -960,89 +1065,60 @@ String _renderProfile() {
   ''';
 }
 
+String _accountAction() {
+  if (_authLoading) return '<p role="status">Restoring your account…</p>';
+  if (_firebaseUser.isNotEmpty) {
+    return '<button class="secondary" data-auth="sign-out" type="button">Sign out</button>';
+  }
+  if (_hasNativeCampusBridge() && !_canSignInWithNativeGoogle()) {
+    return '<p class="muted">Google sign-in needs Android account setup.</p><a href="https://kitab-53359.firebaseapp.com/" target="_blank" rel="noopener">Open iCampus on the web</a>';
+  }
+  return '<button class="primary" data-auth="sign-in" type="button">Sign in with Google</button>';
+}
+
 String _renderSettings() {
   final settings = _asMap(_learningState['settings']);
   final language = '${settings['language'] ?? 'both'}';
-  final attempts = _asList(_learningState['quizAttempts']);
-  final bookmarks = _stateList('bookmarks');
-  final signedIn = _firebaseUser.isNotEmpty;
-  final accountName =
-      _firebaseUser['displayName'] ?? _firebaseUser['email'] ?? 'Not signed in';
-  final campusEndpoint = _asMap(_endpoints['campus']);
-  final learningEndpoint = _asMap(_endpoints['learning']);
-  final campusBase = _campusApiBase();
-  final learningBase = _learningApiBase();
+  final theme = '${settings['theme'] ?? 'system'}';
   return '''
-    <div class="panel account-panel">
+    <section class="panel account-panel">
+      <h2>Learning account</h2>
+      <p class="muted">Sign in to join classes and sync study progress. Returning users keep their session until sign-out or expiration.</p>
+      ${_firebaseUser.isEmpty ? '' : _kv('Account', _firebaseUser['email'])}
+      ${_accountAction()}
+    </section>
+    <section class="panel">
       <div class="section-head">
-        <div>
-          <h2>iCampus Learning Account</h2>
-          <p class="muted">${_h(_syncMode == 'firebase' ? 'Google Sign-in saves CourseWork, Learning, Loksewa, notes, bookmarks, tests, and settings only.' : 'Learning state stays on this device until you sign in.')}</p>
-        </div>
-        ${signedIn ? '<button id="signOutBtn" class="secondary" type="button">Sign out</button>' : '<button id="googleSignInBtn" class="primary" type="button">Sign in for Learning</button>'}
+        <div><h2>Staff attendance</h2>
+          <p class="muted">${_hasCampusSession() ? 'Your Campus HRM session is active.' : 'Connect your staff account to view HRM attendance.'}</p></div>
+        ${_hasCampusSession() ? '<button id="campusSignOutBtn" class="secondary" type="button">Disconnect Campus</button>' : _workspaceJump('attendance', 'Connect Campus')}
       </div>
-      <div class="key-values">
-        ${_kv('User', accountName)}
-        ${_kv('Learning backend', _syncMode == 'firebase' ? 'Firebase Auth + Firestore' : 'Device-only mode')}
-        ${_kv('Attendance backend', campusBase.isEmpty ? 'Firebase-hosted Campus gateway' : campusBase)}
-        ${_kv('Attendance auth', _hasCampusSession() ? 'Campus HRM session active' : 'Campus HRM sign-in required')}
+    </section>
+    <section class="panel">
+      <h2>Appearance</h2>
+      <div class="segmented">
+        ${const {'system': 'Follow device', 'light': 'Light', 'dark': 'Dark'}.entries.map((entry) => '<button class="secondary theme-btn ${theme == entry.key ? 'active' : ''}" data-theme-choice="${entry.key}" aria-pressed="${theme == entry.key}" type="button">${entry.value}</button>').join()}
       </div>
-    </div>
-    <div class="panel">
-      <div class="section-head">
-        <div>
-          <h2>Campus HRM</h2>
-          <p class="muted">${_hasCampusSession() ? 'Attendance session is active on this device only.' : 'Use a separate Campus HRM sign-in to load attendance.'}</p>
-        </div>
-        ${_hasCampusSession() ? '<button id="campusSignOutBtn" class="secondary" type="button">Disconnect Campus</button>' : '<button class="primary nav-jump" data-go="attendance" type="button">Connect Campus</button>'}
-      </div>
-    </div>
-    <div class="panel">
-      <h2>${_t('Language / Internationalization', 'Language / Internationalization')}</h2>
+    </section>
+    <section class="panel">
+      <h2>${_t('भाषा', 'Study language')}</h2>
       <div class="segmented">
         ${_languageButton('ne', 'नेपाली', language)}
         ${_languageButton('en', 'English', language)}
         ${_languageButton('both', 'नेपाली + English', language)}
       </div>
-    </div>
-    <div class="grid three">
-      ${_metric(_t('Completed lessons', 'Completed lessons'), _stateList('completedLessons').length, 'present')}
-      ${_metric(_t('Bookmarks', 'Bookmarks'), bookmarks.length, '')}
-      ${_metric(_t('Quiz attempts', 'Quiz attempts'), attempts.length, '')}
-    </div>
-    <div class="grid two">
-      <div class="panel">
-        <h2>${_t('Campus endpoint', 'Campus endpoint')}</h2>
-        <p class="muted">${_h(_campusSyncStatus)}</p>
-        <div class="key-values">
-          ${_kv('Domain', campusEndpoint['domain'] ?? 'Campus HRM attendance')}
-          ${_kv('API base', campusEndpoint['apiBase'] ?? (campusBase.isEmpty ? 'Same origin' : campusBase))}
-          ${_kv('Primary data', campusEndpoint['primaryData'] ?? 'Attendance/Profile')}
-          ${_kv('Google required', 'No')}
-        </div>
-      </div>
-      <div class="panel">
-        <h2>${_t('Learning endpoint', 'Learning endpoint')}</h2>
-        <p class="muted">${_h(_learningSyncStatus)}</p>
-        <div class="key-values">
-          ${_kv('Domain', learningEndpoint['domain'] ?? 'CourseWork/Learning/Loksewa')}
-          ${_kv('AI/API base', learningEndpoint['apiBase'] ?? (learningBase.isEmpty ? 'Same origin' : learningBase))}
-          ${_kv('Primary data', learningEndpoint['primaryData'] ?? 'Syllabus, lessons, tests, notes')}
-          ${_kv('Private sync', learningEndpoint['firebasePath'] ?? 'users/{uid}/state/learning')}
-        </div>
-      </div>
-    </div>
-    <div class="panel">
-      <h2>${_t('Learning data', 'Learning data')}</h2>
-      <button id="downloadLearning" class="secondary" type="button">${_t('Export learning JSON', 'Export learning JSON')}</button>
-      <pre>${_h(const JsonEncoder.withIndent('  ').convert(_learningState))}</pre>
-    </div>
+    </section>
+    <section class="panel">
+      <h2>${_t('अध्ययन डेटा', 'Study data')}</h2>
+      <p class="muted">Download your notes, bookmarks, preferences, and progress.</p>
+      <button id="downloadLearning" class="secondary" type="button">Export study data</button>
+    </section>
   ''';
 }
 
 String _languageButton(String value, String label, String current) {
   final active = value == current ? 'active' : '';
-  return '<button class="secondary lang-btn $active" data-lang="$value" type="button">${_h(label)}</button>';
+  return '<button class="secondary lang-btn $active" data-lang="$value" aria-pressed="${value == current}" type="button">${_h(label)}</button>';
 }
 
 String _quickNavCard(String tab, String title, String detail) {
@@ -1192,6 +1268,7 @@ String _loksewaTrack(dynamic value) {
 }
 
 void _attachPageActions() {
+  _attachWorkspaceActions();
   (querySelector('#campusSignInForm') as FormElement?)?.onSubmit.listen((
     event,
   ) {
@@ -1201,34 +1278,42 @@ void _attachPageActions() {
 
   querySelector('#campusSignOutBtn')?.onClick.listen((_) async {
     _clearCampusSession();
-    await _loadData();
+    _render();
+    await _refreshCampus();
   });
 
-  querySelector('#googleSignInBtn')?.onClick.listen((_) async {
-    _setStatus('Opening Google Sign-in for Learning sync...', true);
-    try {
-      await _firebaseJson('signIn');
-      await _loadData();
-    } catch (error) {
-      _setStatus('Google Sign-in failed: $error', true);
-    }
-  });
-
-  querySelector('#signOutBtn')?.onClick.listen((_) async {
-    _setStatus('Signing out...', true);
-    try {
-      await _firebaseJson('signOut');
-      await _loadData();
-    } catch (error) {
-      _setStatus('Sign out failed: $error', true);
-    }
-  });
+  for (final button in querySelectorAll(
+    '[data-auth]',
+  ).whereType<ButtonElement>()) {
+    button.onClick.listen((_) async {
+      final signIn = button.getAttribute('data-auth') == 'sign-in';
+      button.disabled = true;
+      _setStatus(signIn ? 'Opening Google sign-in…' : 'Signing out…', true);
+      try {
+        final result = signIn
+            ? await _signInWithGoogle()
+            : await _firebaseJson('signOut');
+        if (result['cancelled'] == true) {
+          _setStatus('Sign-in closed. You can try again when ready.', true);
+          return;
+        }
+        await _setLearningAccount(_asMap(result['user']));
+      } catch (_) {
+        _setStatus(
+          signIn
+              ? 'Could not sign in with Google. Check your connection and try again.'
+              : 'Could not sign out. Try again.',
+          true,
+        );
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
 
   querySelectorAll('.nav-jump').forEach((element) {
     element.onClick.listen((_) {
-      _activeTab = element.getAttribute('data-go') ?? 'dashboard';
-      window.location.hash = _activeTab;
-      _render();
+      _navigate(element.getAttribute('data-go') ?? 'dashboard');
     });
   });
 
@@ -1247,14 +1332,7 @@ void _attachPageActions() {
       );
     });
   });
-  querySelectorAll('.bookmark-btn').forEach((element) {
-    element.onClick.listen((_) {
-      _toggleStateListValue(
-        'bookmarks',
-        element.getAttribute('data-bookmark') ?? '',
-      );
-    });
-  });
+  _attachBookmarks();
   querySelectorAll('.note-save').forEach((element) {
     element.onClick.listen((_) {
       final id = element.getAttribute('data-note') ?? '';
@@ -1304,6 +1382,28 @@ void _attachPageActions() {
       _saveLearningState();
     });
   });
+  querySelectorAll('.theme-btn').forEach((element) {
+    element.onClick.listen((_) {
+      final settings = _asMap(_learningState['settings']);
+      settings['theme'] = element.getAttribute('data-theme-choice') ?? 'system';
+      _learningState['settings'] = settings;
+      _saveLearningState();
+    });
+  });
+}
+
+void _attachBookmarks([Element? scope]) {
+  final buttons =
+      scope?.querySelectorAll('.bookmark-btn') ??
+      querySelectorAll('.bookmark-btn');
+  for (final element in buttons) {
+    element.onClick.listen((_) {
+      _toggleStateListValue(
+        'bookmarks',
+        element.getAttribute('data-bookmark') ?? '',
+      );
+    });
+  }
 }
 
 Future<void> _signInToCampus() async {
@@ -1315,14 +1415,37 @@ Future<void> _signInToCampus() async {
     _setStatus('Enter your Campus HRM username and password.', true);
     return;
   }
+  final button = querySelector('#campusSignInBtn') as ButtonElement?;
+  if (button?.disabled == true) return;
+  button?.disabled = true;
   _setStatus('Connecting securely to Campus HRM...', true);
   try {
+    if (_hasNativeCampusBridge()) {
+      final text = await _nativeCampusRequest('signIn', {
+        'username': username,
+        'password': password,
+        'remember':
+            (querySelector('#campusRemember') as InputElement?)?.checked ==
+            true,
+      });
+      final response = _asMap(jsonDecode(text));
+      if (response['ok'] != true) {
+        throw StateError(
+          '${response['error'] ?? 'Campus HRM sign-in failed.'}',
+        );
+      }
+      _campusSession = 'native-phone';
+      (querySelector('#campusPassword') as InputElement?)?.value = '';
+      _data = {};
+      await _refreshCampus();
+      return;
+    }
     final request = await HttpRequest.request(
       _campusSessionUrl(),
       method: 'POST',
       sendData: jsonEncode({'username': username, 'password': password}),
       requestHeaders: {'Content-Type': 'application/json'},
-    );
+    ).timeout(const Duration(seconds: 20));
     final response = _asMap(jsonDecode(request.responseText ?? '{}'));
     final session = '${response['session'] ?? ''}'.trim();
     if (response['ok'] != true || session.isEmpty) {
@@ -1331,9 +1454,17 @@ Future<void> _signInToCampus() async {
     _campusSession = session;
     window.sessionStorage['icampusCampusSession'] = session;
     (querySelector('#campusPassword') as InputElement?)?.value = '';
-    await _loadData();
+    _data = {};
+    await _refreshCampus();
   } catch (error) {
-    _setStatus('Campus HRM sign-in failed: $error', true);
+    _setStatus(
+      error is StateError
+          ? error.message
+          : 'Could not sign in to Campus HRM. Check your credentials and connection.',
+      true,
+    );
+  } finally {
+    button?.disabled = false;
   }
 }
 
@@ -1350,7 +1481,7 @@ Future<void> _askAi() async {
     treeSanitizer: NodeTreeSanitizer.trusted,
   );
   try {
-    final headers = await _learningHeaders();
+    final headers = await _aiHeaders();
     final request = await HttpRequest.request(
       _learningApiUrl('/ai/ask'),
       method: 'POST',
@@ -1365,7 +1496,10 @@ Future<void> _askAi() async {
       treeSanitizer: NodeTreeSanitizer.trusted,
     );
   } catch (error) {
-    answer?.text = 'AI request failed: $error';
+    answer?.text = _feedbackMessage(
+      error,
+      'Could not answer this question. Try again.',
+    );
   }
 }
 
@@ -1374,7 +1508,7 @@ Future<void> _translate(String target) async {
   final output = querySelector('#translateResult');
   output?.text = 'Translating...';
   try {
-    final headers = await _learningHeaders();
+    final headers = await _aiHeaders();
     final request = await HttpRequest.request(
       _learningApiUrl('/ai/translate'),
       method: 'POST',
@@ -1387,37 +1521,70 @@ Future<void> _translate(String target) async {
       treeSanitizer: NodeTreeSanitizer.trusted,
     );
   } catch (error) {
-    output?.text = 'Translate failed: $error';
+    output?.text = _feedbackMessage(
+      error,
+      'Could not translate this passage. Try again.',
+    );
   }
 }
 
 Future<void> _generateTest(String topic) async {
   final output = querySelector('#testResult');
-  output?.text = 'Generating test...';
+  if (output == null) return;
+  output.scrollIntoView();
+  output.text = 'Opening practice…';
+  Map<String, dynamic> test;
   try {
-    final headers = await _learningHeaders();
+    final headers = await _aiHeaders();
     final request = await HttpRequest.request(
       _learningApiUrl('/ai/generate-test'),
       method: 'POST',
       sendData: jsonEncode({'topic': topic, 'level': 'TU BA / Loksewa'}),
       requestHeaders: headers,
-    );
+    ).timeout(const Duration(seconds: 20));
     final response = _asMap(jsonDecode(request.responseText ?? '{}'));
-    final test = _asMap(response['test']);
-    output?.setInnerHtml(
-      _testHtml(test),
-      treeSanitizer: NodeTreeSanitizer.trusted,
-    );
-    final attempts = _asList(_learningState['quizAttempts']);
-    attempts.add({
-      'topic': topic,
-      'createdAt': DateTime.now().toIso8601String(),
-    });
-    _learningState['quizAttempts'] = attempts;
-    await _saveLearningState(renderAfter: false);
-  } catch (error) {
-    output?.text = 'Test generation failed: $error';
+    test = _asMap(response['test']);
+    if (test.isEmpty || response['fallback'] == true)
+      test = _practiceFromCatalog(topic);
+  } catch (_) {
+    test = _practiceFromCatalog(topic);
   }
+  if (document.body?.contains(output) != true) return;
+  output.setInnerHtml(
+    _testHtml(test),
+    treeSanitizer: NodeTreeSanitizer.trusted,
+  );
+  final attempts = _asList(_learningState['quizAttempts']);
+  attempts.add({'topic': topic, 'createdAt': DateTime.now().toIso8601String()});
+  _learningState['quizAttempts'] = attempts.length > 300
+      ? attempts.sublist(attempts.length - 300)
+      : attempts;
+  await _saveLearningState(renderAfter: false);
+}
+
+Map<String, dynamic> _practiceFromCatalog(String topic) {
+  final bank = _entries(_learningCatalog()['questionBank']).toList();
+  final term = topic.toLowerCase();
+  final matching = bank.where((entry) {
+    final tags = [
+      entry['topic'],
+      entry['questionEn'],
+      entry['questionNe'],
+    ].join(' ').toLowerCase();
+    return term.isNotEmpty &&
+        (tags.contains(term) ||
+            term.contains('${entry['topic']}'.toLowerCase()));
+  });
+  final prompts = matching.isNotEmpty ? matching : bank;
+  return {
+    'title': matching.isNotEmpty ? '$topic practice' : 'Philosophy practice',
+    'instructions':
+        'Use the bundled question bank. Write your answers and compare them with the lesson readings.',
+    'questions': [
+      for (final entry in prompts)
+        {'question': _t(entry['questionNe'], entry['questionEn'])},
+    ],
+  };
 }
 
 Future<void> _gradeAnswer() async {
@@ -1428,7 +1595,7 @@ Future<void> _gradeAnswer() async {
   final output = querySelector('#gradeResult');
   output?.text = 'Grading...';
   try {
-    final headers = await _learningHeaders();
+    final headers = await _aiHeaders();
     final request = await HttpRequest.request(
       _learningApiUrl('/ai/grade-answer'),
       method: 'POST',
@@ -1437,11 +1604,16 @@ Future<void> _gradeAnswer() async {
     );
     final response = _asMap(jsonDecode(request.responseText ?? '{}'));
     output?.setInnerHtml(
-      _gradeHtml(response),
+      response['fallback'] == true
+          ? '<h3>Revision checklist</h3><ul>${_asList(response['improvements']).map((item) => '<li>${_h(item)}</li>').join()}</ul>'
+          : _gradeHtml(response),
       treeSanitizer: NodeTreeSanitizer.trusted,
     );
   } catch (error) {
-    output?.text = 'Grade failed: $error';
+    output?.text = _feedbackMessage(
+      error,
+      'Could not grade this answer. Try again.',
+    );
   }
 }
 
@@ -1457,8 +1629,8 @@ String _testHtml(Map<String, dynamic> test) {
         <div class="test-question">
           <strong>${entry.key + 1}. ${_h(item['question'])}</strong>
           ${options.isEmpty ? '' : '<ul>${options.map((option) => '<li>${_h(option)}</li>').join()}</ul>'}
-          ${item['answer'] == null ? '' : '<p><b>Answer:</b> ${_h(item['answer'])}</p>'}
-          ${item['explanation'] == null ? '' : '<p>${_h(item['explanation'])}</p>'}
+          ${item['answer'] == null ? '' : '<details><summary>Show answer</summary><p>${_h(item['answer'])}</p><p>${_h(item['explanation'])}</p></details>'}
+          ${_asList(item['rubric']).isEmpty ? '' : '<details><summary>Self-assessment checklist</summary><ul>${_asList(item['rubric']).map((point) => '<li>${_h(point)}</li>').join()}</ul></details>'}
         </div>
       ''';
   }).join()}
@@ -1475,11 +1647,6 @@ String _gradeHtml(Map<String, dynamic> result) {
   ''';
 }
 
-Future<void> _saveLastOpened() async {
-  _learningState['lastOpened'] = _activeTab;
-  await _saveLearningState(renderAfter: false);
-}
-
 Future<void> _toggleStateListValue(String key, String value) async {
   if (value.isEmpty) return;
   final list = _stateList(key);
@@ -1493,22 +1660,46 @@ Future<void> _toggleStateListValue(String key, String value) async {
 }
 
 Future<void> _saveLearningState({bool renderAfter = true}) async {
-  if (_syncMode == 'firebase' &&
-      _firebaseUser.isNotEmpty &&
-      _hasFirebaseBridge()) {
-    try {
-      final response = await _firebaseJson('saveUserState', [
-        jsonEncode(_learningState),
-      ]);
-      _learningState = _asMap(response['state']);
-      if (renderAfter) _render();
-      return;
-    } catch (error) {
-      _setStatus('Firestore save failed, kept locally: $error', true);
-    }
-  }
-
+  final key = _learningCacheKey;
+  final uid = _firebaseUser['uid'];
+  final stamp = DateTime.now().toUtc().toIso8601String();
+  _learningState['updatedAt'] = stamp;
+  _learningState['lastOpened'] = _activeTab;
+  final stored = _writeLocalObject(key, _learningState);
   if (renderAfter) _render();
+  if (!stored)
+    _setStatus(
+      'Device storage is unavailable. Keep this page open to preserve recent changes.',
+      true,
+    );
+  if (uid == null || !_hasFirebaseBridge()) return;
+
+  _writeLocalObject('$key.pending', {'updatedAt': stamp});
+  final snapshot = jsonEncode(_learningState);
+  _learningWrite = _learningWrite.then((_) async {
+    if (uid != _firebaseUser['uid'] || _learningState['updatedAt'] != stamp)
+      return;
+    try {
+      await _firebaseJson('saveUserState', [
+        snapshot,
+        uid,
+      ]).timeout(const Duration(seconds: 10));
+      if (_localObject('$key.pending')['updatedAt'] == stamp) {
+        _writeLocalObject('$key.pending', {});
+      }
+      if (uid == _firebaseUser['uid']) {
+        _learningSyncStatus = 'Learning progress is synced to your account.';
+        if (_activeTab == 'settings') _refreshDomainStatus();
+      }
+    } catch (_) {
+      if (uid != _firebaseUser['uid']) return;
+      _learningSyncStatus = stored
+          ? 'Cloud sync is unavailable. Changes are saved on this device.'
+          : 'Cloud and device storage are unavailable.';
+      _setStatus(_learningSyncStatus, true);
+    }
+  });
+  await _learningWrite;
 }
 
 void _downloadJson(Map<String, dynamic> value, String prefix) {
@@ -1824,17 +2015,6 @@ Map<String, dynamic> _attendanceSummary() {
 }
 
 List<dynamic> _attendanceRows() => _asList(_report()['AttendanceSummary']);
-
-Map<String, dynamic> _todayOrLatestRow() {
-  final rows = _attendanceRows();
-  if (rows.isEmpty) return <String, dynamic>{};
-  final today = DateTime.now().toIso8601String().substring(0, 10);
-  for (final item in rows) {
-    final row = _asMap(item);
-    if (_dateOnly(row['Date']) == today) return row;
-  }
-  return _asMap(rows.last);
-}
 
 Map<String, dynamic> _learningCatalog() => _asMap(_coursework['learning']);
 List<dynamic> _lessons() => _asList(_learningCatalog()['lessons']);
