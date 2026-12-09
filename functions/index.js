@@ -4,6 +4,7 @@ const { getAuth } = require("firebase-admin/auth");
 const { defineSecret } = require("firebase-functions/params");
 const { onRequest, HttpsError } = require("firebase-functions/v2/https");
 const { workspaceApi } = require("./workspace");
+const { getOfficialNotices } = require("./official_notices");
 
 initializeApp();
 
@@ -35,9 +36,10 @@ const monthNames = {
 
 const courseSources = [
   "FoHSS BA Philosophy syllabus: https://fohss.tu.edu.np/downloads?category=14",
-  "FoHSS notices: https://fohss.tu.edu.np/",
-  "RRM Campus Janakpur: https://rrmc.tu.edu.np/",
-  "Lok Sewa Aayog Nepal: https://psc.gov.np/"
+  "FoHSS notices: https://fohss.tu.edu.np/notices",
+  "RRM Campus notices: https://rrmc.tu.edu.np/notices",
+  "Lok Sewa Aayog notice board: https://psc.gov.np/category/notice",
+  "PSC online application portal: https://psconline1.psc.gov.np/"
 ];
 
 const aiSystemPrompt = [
@@ -450,6 +452,11 @@ exports.learningApi = onRequest(
     const route = routeFrom(request, "/api/learning");
     if (route === "/health") return json(response, 200, { ok: true, service: "icampus-learning", time: new Date().toISOString() });
     try {
+      if (route === "/official/notices" && request.method === "GET") {
+        const feed = await getOfficialNotices();
+        response.set("Cache-Control", "public, max-age=300, stale-while-revalidate=900");
+        return json(response, 200, { ok: true, ...feed });
+      }
       const user = await requireLearningUser(request);
       const body = bodyOf(request);
       if (route === "/youtube/references" && request.method === "GET") {

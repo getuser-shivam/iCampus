@@ -5,6 +5,7 @@ import 'dart:js' as js;
 import 'dart:js_util' as js_util;
 
 part 'workspace.dart';
+part 'official.dart';
 
 final _htmlEscape = HtmlEscape();
 
@@ -13,8 +14,11 @@ Map<String, dynamic> _coursework = {};
 Map<String, dynamic> _learningState = {};
 Map<String, dynamic> _loksewa = {};
 Map<String, dynamic> _endpoints = {};
+Map<String, dynamic> _officialNotices = {};
 Map<String, dynamic> _firebaseUser = {};
 String _activeTab = 'dashboard';
+String _officialNoticeSearch = '';
+String _officialNoticeSource = 'all';
 String _campusSyncStatus = 'Campus attendance endpoint pending';
 String _learningSyncStatus = 'Learning endpoint pending';
 String _campusSession = '';
@@ -87,6 +91,8 @@ String _normalizeTab(String tab) {
     case 'planner':
     case 'resources':
     case 'attendance':
+    case 'campus':
+    case 'official':
     case 'coursework':
     case 'learning':
     case 'loksewa':
@@ -111,13 +117,15 @@ Future<void> _startApp() async {
 Future<void> _loadCatalog() async {
   try {
     final results = await Future.wait([
-      _loadStaticJson('/data/coursework.json'),
-      _loadStaticJson('/data/loksewa.json'),
-      _loadStaticJson('/data/endpoints.json'),
+      _loadStaticJson('/data/coursework.json?v=20261209-erp-split'),
+      _loadStaticJson('/data/loksewa.json?v=20261209-erp-split'),
+      _loadStaticJson('/data/endpoints.json?v=20261209-erp-split'),
+      _loadStaticJson('/data/official_notices.json?v=20261209-erp-split'),
     ]);
     _coursework = results[0];
     _loksewa = results[1];
     _endpoints = results[2];
+    _officialNotices = results[3];
     _render();
     unawaited(_checkLearningService());
   } catch (_) {
@@ -258,7 +266,11 @@ Future<void> _refreshCampus() async {
     if (_campusRevision == revision) {
       _campusLoading = false;
       _populateControls();
-      if (_activeTab == 'attendance' || _activeTab == 'profile') _render();
+      if (_activeTab == 'attendance' ||
+          _activeTab == 'campus' ||
+          _activeTab == 'profile') {
+        _render();
+      }
     }
   }
 }
@@ -618,8 +630,18 @@ void _render() {
   _refreshDomainStatus();
   final title = querySelector('#pageTitle');
   if (title != null) title.text = _titleFor(_activeTab);
+  final scope = querySelector('#workspaceScope');
+  if (scope != null) {
+    scope.text = switch (_activeTab) {
+      'campus' || 'attendance' => 'Official campus · HRM',
+      'official' => 'Official sources · Public notices',
+      _ => 'iCampus learning',
+    };
+  }
 
   _setContent(switch (_activeTab) {
+    'campus' => _renderOfficialCampus(),
+    'official' => _renderOfficialNotices(),
     'attendance' => _renderAttendance(),
     'coursework' => _renderCoursework(),
     'learning' => _renderLearning(),
@@ -638,6 +660,10 @@ void _render() {
 String _titleFor(String tab) {
   final language = _language();
   switch (tab) {
+    case 'campus':
+      return 'My official record';
+    case 'official':
+      return 'Official notices';
     case 'attendance':
       return language == 'ne' ? 'हाजिरी' : 'Staff attendance';
     case 'classes':
@@ -693,6 +719,10 @@ void _refreshDomainStatus() {
 
 String _domainStatus() {
   switch (_activeTab) {
+    case 'campus':
+      return _campusLoading
+          ? 'Refreshing official HRM records…'
+          : _campusSyncStatus;
     case 'attendance':
       return _campusLoading ? 'Loading staff attendance…' : _campusSyncStatus;
     case 'settings':
@@ -786,13 +816,14 @@ String _renderCampusSignInV2() {
       <div class="campus-access-copy">
         <h2>Connect staff attendance</h2>
         <p>${_h(gatewayMessage)}</p>
+        ${phoneConnector ? '<p class="security-note"><strong>Connection note:</strong> the official HRM server currently uses HTTP. The login and session are not encrypted while travelling over the network. Auto sign-in is stored encrypted on this phone only.</p>' : ''}
       </div>
       <form id="campusSignInForm" class="campus-form">
-        <label for="campusUsername">HRM username</label>
-        <input id="campusUsername" class="text-input" type="text" autocomplete="username" value="315037" maxlength="80" required>
+        <label for="campusUsername">Personalized HRM employee ID</label>
+        <input id="campusUsername" class="text-input" type="text" autocomplete="username" value="315037" readonly aria-readonly="true">
         <label for="campusPassword">HRM password</label>
         <input id="campusPassword" class="text-input" type="password" autocomplete="current-password" maxlength="200" required>
-        ${phoneConnector ? '<label class="workspace-actions"><input id="campusRemember" type="checkbox"> Keep me signed in on this phone for up to 8 hours</label>' : ''}
+        ${phoneConnector ? '<label class="remember-choice"><input id="campusRemember" type="checkbox" checked> <span><strong>Keep this phone signed in</strong><small>Save the password encrypted in Android Keystore and renew the HRM session automatically. Sign out here to erase it.</small></span></label>' : ''}
         <button id="campusSignInBtn" class="primary" type="submit" ${_gatewayDisabled ? 'disabled' : ''}>Sign in to HRM</button>
       </form>
     </section>
@@ -1269,6 +1300,7 @@ String _loksewaTrack(dynamic value) {
 
 void _attachPageActions() {
   _attachWorkspaceActions();
+  _attachOfficialActions();
   (querySelector('#campusSignInForm') as FormElement?)?.onSubmit.listen((
     event,
   ) {
@@ -1407,8 +1439,7 @@ void _attachBookmarks([Element? scope]) {
 }
 
 Future<void> _signInToCampus() async {
-  final username =
-      (querySelector('#campusUsername') as InputElement?)?.value?.trim() ?? '';
+  const username = '315037';
   final password =
       (querySelector('#campusPassword') as InputElement?)?.value ?? '';
   if (username.isEmpty || password.isEmpty) {
@@ -1418,7 +1449,7 @@ Future<void> _signInToCampus() async {
   final button = querySelector('#campusSignInBtn') as ButtonElement?;
   if (button?.disabled == true) return;
   button?.disabled = true;
-  _setStatus('Connecting securely to Campus HRM...', true);
+  _setStatus('Connecting to Campus HRM...', true);
   try {
     if (_hasNativeCampusBridge()) {
       final text = await _nativeCampusRequest('signIn', {
@@ -1773,9 +1804,12 @@ String _genericTable(List<dynamic> rows, List<String> preferredColumns) {
     discovered.addAll(_asMap(row).keys);
   }
   final preferred = preferredColumns.where(discovered.contains).toList();
-  final columns = preferred.isNotEmpty
-      ? preferred
-      : discovered.take(6).toList();
+  final columns = <String>[
+    ...preferred,
+    ...discovered
+        .where((key) => !preferred.contains(key))
+        .take(6 - preferred.length),
+  ];
   if (columns.isEmpty) return '<div class="empty">No data</div>';
   return _table(
     rows,

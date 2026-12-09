@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f6f4f9">
+  <meta name="theme-color" content="#f2f8f5">
   <meta name="description" content="Classes, campus services, and study resources for RRM Campus Janakpur.">
   <title>iCampus</title>
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="stylesheet" href="/styles.css?v=20261209-workspace">
+  <link rel="stylesheet" href="/styles.css?v=20261209-erp-split">
 </head>
 <body>
   <a class="skip-link" href="#content">Skip to content</a>
@@ -20,7 +20,7 @@
           <span>RRM Campus Janakpur</span>
         </div>
       </div>
-      <nav class="nav" aria-label="Campus workspace">
+      <nav class="nav" aria-label="iCampus and official campus workspaces">
         <div class="nav-primary">
           <button class="nav-item active" data-tab="dashboard" type="button"><span class="nav-icon" aria-hidden="true">dashboard</span><span>Dashboard</span></button>
           <button class="nav-item" data-tab="classes" type="button"><span class="nav-icon" aria-hidden="true">school</span><span>Classes</span></button>
@@ -31,15 +31,20 @@
           <summary class="nav-item"><span class="nav-icon" aria-hidden="true">menu</span><span>More</span></summary>
           <div class="nav-secondary">
             <div class="nav-group">
-              <p class="nav-heading">Learning</p>
+              <p class="nav-heading">iCampus learning</p>
               <button class="nav-item" data-tab="coursework" type="button"><span class="nav-icon" aria-hidden="true">library_books</span><span>Syllabus</span></button>
               <button class="nav-item" data-tab="learning" type="button"><span class="nav-icon" aria-hidden="true">school</span><span>Study Studio</span></button>
               <button class="nav-item" data-tab="loksewa" type="button"><span class="nav-icon" aria-hidden="true">workspace_premium</span><span>Loksewa</span></button>
-              <button class="nav-item" data-tab="ai" type="button"><span class="nav-icon" aria-hidden="true">auto_awesome</span><span>AI Tutor</span></button>
+              <button class="nav-item" data-tab="ai" type="button"><span class="nav-icon" aria-hidden="true">auto_awesome</span><span>Grok AI tutor</span></button>
             </div>
             <div class="nav-group">
-              <p class="nav-heading">Campus and account</p>
-              <button class="nav-item" data-tab="attendance" type="button"><span class="nav-icon" aria-hidden="true">how_to_reg</span><span>Staff Attendance</span></button>
+              <p class="nav-heading">Official campus · HRM</p>
+              <button class="nav-item" data-tab="campus" type="button"><span class="nav-icon" aria-hidden="true">account_balance</span><span>My official record</span></button>
+              <button class="nav-item" data-tab="attendance" type="button"><span class="nav-icon" aria-hidden="true">how_to_reg</span><span>Attendance report</span></button>
+              <button class="nav-item" data-tab="official" type="button"><span class="nav-icon" aria-hidden="true">campaign</span><span>Campus and TU notices</span></button>
+            </div>
+            <div class="nav-group">
+              <p class="nav-heading">Account</p>
               <button class="nav-item" data-tab="profile" type="button"><span class="nav-icon" aria-hidden="true">person</span><span>Profile</span></button>
               <button class="nav-item" data-tab="settings" type="button"><span class="nav-icon" aria-hidden="true">settings</span><span>Settings</span></button>
             </div>
@@ -51,7 +56,7 @@
     <main class="main">
       <header class="topbar">
         <div>
-          <p class="eyebrow">Tribhuvan University · RRM Campus</p>
+          <p id="workspaceScope" class="eyebrow">iCampus learning</p>
           <h1 id="pageTitle">iCampus</h1>
         </div>
         <div class="actions learning-only">
@@ -69,9 +74,9 @@
     </main>
   </div>
 
-  <script defer src="/shell.js?v=20261209-workspace"></script>
-  <script defer src="/firebase-config.js?v=20261209-workspace"></script>
-  <script defer src="/firebase-bridge.js?v=20261209-workspace"></script>
-  <script defer src="/main.dart.js?v=20261209-workspace"></script>
+  <script defer src="/shell.js?v=20261209-erp-split"></script>
+  <script defer src="/firebase-config.js?v=20261209-erp-split"></script>
+  <script defer src="/firebase-bridge.js?v=20261209-erp-split"></script>
+  <script defer src="/main.dart.js?v=20261209-erp-split"></script>
 </body>
 </html>

@@ -2,11 +2,13 @@
   "title": "लोकसेवा तयारी",
   "subtitle": "दर्शनशास्त्र, नीतिशास्त्र, reasoning, governance, and PSC links",
   "sources": [
-    {"label": "Lok Sewa Aayog Nepal", "url": "https://psc.gov.np/", "note": "Official PSC portal."},
+    {"label": "PSC Nepal notice board", "url": "https://psc.gov.np/category/notice", "note": "Official PSC notices, interview schedules, results, and recommendations."},
+    {"label": "PSC online application portal", "url": "https://psconline1.psc.gov.np/", "note": "Official application portal referenced by the PSC weekly bulletin."},
+    {"label": "PSC weekly bulletin · 2 December 2026", "url": "https://psc.gov.np/site_uploads/files/2083-8-16--315648627.pdf", "note": "Year 44, Issue 18. Weekly official notices and public-service updates."},
     {"label": "PSC Publications", "url": "https://psc.gov.np/", "note": "Use the official portal for latest syllabus, ads, notices, and results."}
   ],
   "officialUpdates": [
-    {"date": "Live source", "title": "PSC official notices", "source": "PSC Nepal", "url": "https://psc.gov.np/", "relevance": "Verify deadlines, syllabus, advertisements, and results at the official PSC portal."}
+    {"date": "2026-12-02", "title": "Weekly bulletin · Year 44, Issue 18", "source": "PSC Nepal", "url": "https://psc.gov.np/site_uploads/files/2083-8-16--315648627.pdf", "relevance": "Bulletin index includes interviews, recommendations, and other official updates. Check the current PSC notice board for newer publications."}
   ],
   "tracks": [
     {"id": "lok-ethics", "titleNe": "नीतिशास्त्र र सार्वजनिक सेवा", "titleEn": "Ethics and public service", "tasks": ["कर्तव्य/सद्गुण/उपयोगिता revise", "case answer लेख्ने", "AI grading प्रयोग गर्ने"]},

@@ -119,7 +119,7 @@ final class CampusBridge {
             JSONObject detail = firstMap(firstMap(profile).opt("EmployeeDetail"));
             clearSession();
             client = next;
-            boolean remembered = input.optBoolean("remember") && sessionStore.save(next);
+            boolean remembered = input.optBoolean("remember") && sessionStore.save(next, username, password);
             return object("ok", true, "remembered", remembered, "employee", object(
                     "name", stringValue(detail, "Name"),
                     "employeeNo", fallback(stringValue(detail, "EmployeeNo"), username),
@@ -137,7 +137,24 @@ final class CampusBridge {
             String path = input.optString("path", "/export");
             return CampusBridge.exportAttendance(client, queryFromPath(path));
         } catch (CampusSessionExpiredException error) {
-            clearSession();
+            client = sessionStore.restore(true);
+            if (client != null && client.isAuthenticated()) {
+                try {
+                    JSONObject input = new JSONObject(payload);
+                    String path = input.optString("path", "/export");
+                    return CampusBridge.exportAttendance(client, queryFromPath(path));
+                } catch (CampusSessionExpiredException retryError) {
+                    clearSession();
+                    return object("ok", false, "status", 401, "error", "Campus HRM session expired. Sign in again.");
+                } catch (Exception retryError) {
+                    return errorJson("Campus attendance could not be loaded. Check your connection and try again.");
+                }
+            }
+            client = null;
+            if (sessionStore.hasSavedSession()) {
+                return object("ok", false, "status", 503,
+                        "error", "Campus HRM could not reconnect. The saved sign-in will be retried when the network is available.");
+            }
             return object("ok", false, "status", 401, "error", "Campus HRM session expired. Sign in again.");
         } catch (Exception error) {
             return errorJson("Campus attendance could not be loaded. Check your connection and try again.");
@@ -145,10 +162,9 @@ final class CampusBridge {
     }
 
     private boolean hasSession() {
-        if (client == null) return false;
-        if (client.isAuthenticated()) return true;
-        clearSession();
-        return false;
+        if (client != null && client.isAuthenticated()) return true;
+        client = sessionStore.restore();
+        return client != null && client.isAuthenticated();
     }
 
     private void clearSession() {
@@ -172,10 +188,12 @@ final class CampusBridge {
             this.preferences = preferences;
         }
 
-        boolean save(CampusHrmClient session) {
+        boolean save(CampusHrmClient session, String username, String password) {
             try {
                 JSONObject value = object("expiresAt", System.currentTimeMillis() + SESSION_LIFETIME_MS,
-                        "cookies", new JSONObject(session.cookies));
+                        "cookies", new JSONObject(session.cookies),
+                        "username", username,
+                        "password", password);
                 Cipher cipher = Cipher.getInstance(ALGORITHM);
                 cipher.init(Cipher.ENCRYPT_MODE, key(true));
                 String encrypted = Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP) + "."
@@ -187,17 +205,30 @@ final class CampusBridge {
         }
 
         CampusHrmClient restore() {
+            return restore(false);
+        }
+
+        CampusHrmClient restore(boolean renewNow) {
             String saved = preferences.getString(SESSION, null);
             if (saved == null) return null;
+            JSONObject data;
             try {
                 String[] values = saved.split("\\.", 2);
+                if (values.length != 2) throw new IllegalArgumentException("Invalid saved session.");
                 Cipher cipher = Cipher.getInstance(ALGORITHM);
                 cipher.init(Cipher.DECRYPT_MODE, key(false),
                         new GCMParameterSpec(128, Base64.decode(values[0], Base64.NO_WRAP)));
                 String decrypted = new String(cipher.doFinal(Base64.decode(values[1], Base64.NO_WRAP)), StandardCharsets.UTF_8);
-                JSONObject data = new JSONObject(decrypted);
-                long expiresAt = data.getLong("expiresAt");
-                if (expiresAt > System.currentTimeMillis()) {
+                data = new JSONObject(decrypted);
+            } catch (Exception invalidSession) {
+                clear();
+                return null;
+            }
+            long expiresAt = data.optLong("expiresAt", 0L);
+            String username = data.optString("username", "");
+            String password = data.optString("password", "");
+            try {
+                if (!renewNow && expiresAt > System.currentTimeMillis()) {
                     CampusHrmClient recovered = new CampusHrmClient();
                     recovered.expiresAt = expiresAt;
                     JSONObject cookies = data.getJSONObject("cookies");
@@ -210,11 +241,27 @@ final class CampusBridge {
                     }
                     if (recovered.isAuthenticated()) return recovered;
                 }
-            } catch (Exception ignored) {
-                // An expired or unavailable key requires a fresh sign-in.
+                if (!username.isEmpty() && !password.isEmpty()) {
+                    CampusHrmClient renewed = new CampusHrmClient();
+                    renewed.login(username, password);
+                    if (renewed.isAuthenticated()) {
+                        save(renewed, username, password);
+                        return renewed;
+                    }
+                }
+            } catch (CampusLoginFailedException invalidCredentials) {
+                clear();
+                return null;
+            } catch (Exception temporarilyUnavailable) {
+                // Keep the encrypted credentials so the next connection can retry.
+                return null;
             }
             clear();
             return null;
+        }
+
+        boolean hasSavedSession() {
+            return preferences.contains(SESSION);
         }
 
         @android.annotation.SuppressLint("ApplySharedPref") // Sign-out must be durable before it is acknowledged.
@@ -239,6 +286,7 @@ final class CampusBridge {
     }
 
     private static final class CampusSessionExpiredException extends Exception {}
+    private static final class CampusLoginFailedException extends Exception {}
 
     private static final class CampusHrmClient {
         private static final String BASE_URL = "http://202.70.90.7:801/";
@@ -254,10 +302,14 @@ final class CampusBridge {
         void login(String username, String password) throws Exception {
             HttpURLConnection connection = raw("POST", "/user/login", null, form("UserName", username, "Password", password), true);
             try {
-                connection.getResponseCode();
+                int status = connection.getResponseCode();
                 rememberCookies(connection);
                 readText(connection);
-                if (!isAuthenticated()) throw new CampusSessionExpiredException();
+                if (status >= 500) throw new java.io.IOException("Campus HRM is temporarily unavailable.");
+                if (status == 401 || status == 403 || isLoginRedirect(connection, status)) {
+                    throw new CampusLoginFailedException();
+                }
+                if (!isAuthenticated()) throw new CampusLoginFailedException();
             } finally {
                 connection.disconnect();
             }

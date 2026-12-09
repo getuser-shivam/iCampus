@@ -761,7 +761,7 @@ String _renderResources() {
   };
   if (!categories.containsKey(_resourceFilter)) _resourceFilter = 'all';
   return '''
-    ${_workspaceHero('Resource library', 'Search course references, videos, and materials shared in your classes.')}
+    ${_workspaceHero('Resource library', 'Search official TU, RRM, and PSC pages alongside course references, videos, and class materials.', action: _workspaceJump('official', 'Browse official notices'))}
     <div class="workspace-toolbar">
       <label>Search resources<input id="resourceSearch" type="search" value="${_attr(_resourceSearch)}" placeholder="Search by topic or title"></label>
       <label>Category<select id="resourceFilter">
@@ -820,7 +820,14 @@ String _renderDashboard() {
         ${_quickNavCard('coursework', 'Syllabus', 'Philosophy units, glossary, and notices')}
         ${_quickNavCard('loksewa', 'Loksewa', 'Public service exam preparation')}
         ${_quickNavCard('ai', 'AI tutor', 'Questions, translation, and practice feedback')}
-        ${_quickNavCard('attendance', 'Staff attendance', _hasCampusSession() ? 'Open your HRM attendance' : 'Connect your campus HRM account')}
+      </div>
+    </section>
+    <section class="workspace-section official-shortcut-section">
+      <div class="section-head"><div><p class="workspace-kicker">OFFICIAL CAMPUS SYSTEMS</p><h2>Campus and government information</h2></div></div>
+      <div class="grid three">
+        ${_quickNavCard('campus', 'My official record', _hasCampusSession() ? 'Profile and HRM application history' : 'Connect your personal RRM Campus HRM account')}
+        ${_quickNavCard('attendance', 'Attendance report', _hasCampusSession() ? 'Monthly summary, calendar, and check-in report' : 'Official staff attendance from HRM')}
+        ${_quickNavCard('official', 'Official notices', 'RRM Campus, Tribhuvan University, and PSC notices')}
       </div>
     </section>
   ''';

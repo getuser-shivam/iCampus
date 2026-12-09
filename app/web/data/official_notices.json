@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "checkedAt": "2026-12-09",
+  "notices": [
+    {
+      "date": "2026-12-08",
+      "source": "RRM Campus",
+      "title": "Entrance Information (All Masters Level)",
+      "summary": "RRM Campus lists a current entrance information notice for Master's level programmes. Check the original notice for the programme-specific requirements and dates.",
+      "url": "https://rrmc.tu.edu.np/notices/16580"
+    },
+    {
+      "date": "2026-12-07",
+      "source": "RRM Campus",
+      "title": "Call for Journal Articles",
+      "summary": "Campus journal article call. Open the original notice for submission guidelines and the current deadline.",
+      "url": "https://rrmc.tu.edu.np/notices/16574"
+    },
+    {
+      "date": "2026-12-03",
+      "source": "RRM Campus",
+      "title": "BBA 2nd Semester: Macro Economics viva voce seminar",
+      "summary": "Campus notice for the ECO-205 Contemporary Issues of Macro Economics viva voce, BBA 2nd Semester, 2025 batch.",
+      "url": "https://rrmc.tu.edu.np/notices/16523"
+    },
+    {
+      "date": "2026-12-03",
+      "source": "RRM Campus",
+      "title": "BBA VI Semester: Business Plan practicum orientation",
+      "summary": "Orientation class notice for Practicum on Business Plan (MGT-238), BBA VI Semester, 2023 batch.",
+      "url": "https://rrmc.tu.edu.np/notices/16522"
+    },
+    {
+      "date": "2026-12-02",
+      "source": "Tribhuvan University · FoHSS",
+      "title": "MPhil / PhD 1st semester examination schedule",
+      "summary": "Official Faculty of Humanities and Social Sciences notice. Open the faculty page for the full examination schedule and attached details.",
+      "url": "https://fohss.tu.edu.np/notices/16498"
+    },
+    {
+      "date": "2026-11-30",
+      "source": "Tribhuvan University · FoHSS",
+      "title": "BCA V Semester (2023 Batch) result published",
+      "summary": "Faculty result notice for the BCA V Semester, 2023 batch. Open the original notice for result details.",
+      "url": "https://fohss.tu.edu.np/notices/16475"
+    },
+    {
+      "date": "2026-12-02",
+      "source": "Public Service Commission",
+      "title": "Weekly bulletin · Year 44, Issue 18",
+      "summary": "PSC bulletin published 2 December 2026. The bulletin index lists interviews, recommendations, and other official updates.",
+      "url": "https://psc.gov.np/site_uploads/files/2083-8-16--315648627.pdf"
+    }
+  ],
+  "sources": [
+    {
+      "mark": "RRM",
+      "type": "Campus",
+      "title": "RRM Campus notices",
+      "summary": "Class, examination, admission, journal, and campus announcements.",
+      "url": "https://rrmc.tu.edu.np/notices"
+    },
+    {
+      "mark": "TU",
+      "type": "Faculty",
+      "title": "TU Faculty of Humanities and Social Sciences",
+      "summary": "BA syllabus, model questions, faculty notices, admission, and examination information.",
+      "url": "https://fohss.tu.edu.np/notices"
+    },
+    {
+      "mark": "PSC",
+      "type": "Government",
+      "title": "Public Service Commission notices",
+      "summary": "Official public-service advertisements, results, examinations, recommendations, and bulletins.",
+      "url": "https://psc.gov.np/category/notice"
+    },
+    {
+      "mark": "EXAM",
+      "type": "Government",
+      "title": "TU Office of the Controller of Examinations",
+      "summary": "University-level examination notices and services.",
+      "url": "https://www.tuexam.edu.np/"
+    },
+    {
+      "mark": "APPLY",
+      "type": "Applications",
+      "title": "PSC online application portal",
+      "summary": "Official online application system linked from the PSC weekly bulletin.",
+      "url": "https://psconline1.psc.gov.np/"
+    },
+    {
+      "mark": "LIB",
+      "type": "Library",
+      "title": "TU Central Library",
+      "summary": "University library services and catalogue.",
+      "url": "https://tucl.tu.edu.np/"
+    },
+    {
+      "mark": "UGC",
+      "type": "Higher education",
+      "title": "University Grants Commission Nepal",
+      "summary": "National higher-education policy and institutional resources.",
+      "url": "https://ugcnepal.edu.np/"
+    },
+    {
+      "mark": "CDC",
+      "type": "Curriculum",
+      "title": "TU Curriculum Development Centre",
+      "summary": "University curriculum and academic resources.",
+      "url": "https://tucdc.edu.np/"
+    }
+  ]
+}

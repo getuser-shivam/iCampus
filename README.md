@@ -7,10 +7,15 @@ iCampus is the academic workspace for RRM Campus Janakpur, Tribhuvan University.
 | Students | Join classes with an invite code, follow announcements and deadlines, submit text or HTTPS links, and view grades and feedback. |
 | Lecturers | Create courses, manage rosters, publish or archive assignments, links, announcements and events, and grade submissions. |
 | Open study | Read the BA Philosophy syllabus, study lessons, take notes, open bundled practice questions, and prepare for Loksewa. |
-| Personal tools | Search and bookmark resources, plan tasks on the device, and choose a light, dark, or device theme. |
-| Staff attendance | Use a Campus HRM account to load an attendance report, calendar, and staff profile. |
+| Personal tools | Search and bookmark official and academic resources, plan tasks on the device, and choose a light, dark, or device theme. |
+| Official public information | Search dated RRM Campus, TU FoHSS, and PSC notices, open source notices, and reach official syllabus, examination, library, and application portals. |
+| Official staff workspace | View the personalized Campus HRM profile, monthly attendance and calendar, and leave, visit, field, and forgot-entry application history. |
 
-The dashboards show teaching or student activity according to the verified academic account. Google sign-in restores the learning account on subsequent visits and can sync study progress. Campus HRM uses a separate account. Android can retain the HRM session for up to eight hours using Android Keystore, with opt-in and sign-out controls. The campus's existing direct HRM endpoint uses HTTP.
+The dashboards show teaching or student activity according to the verified academic account. Google sign-in restores the learning account on subsequent visits and syncs learning progress and shared class activity through Firebase. Campus HRM is a separate, read-only data domain; HRM records are never copied into Firestore. The public notice catalog is independent of both accounts and links to the issuing authority as its source of truth.
+
+On Android, enter the HRM password once and leave **Keep this phone signed in** enabled to renew expired sessions automatically. The password and session cookies are stored together using AES-GCM with a key held in Android Keystore; sign out erases the stored record. The personalized employee ID is `315037`. Never add an HRM password to source code or Git. **The official HRM endpoint is HTTP, not HTTPS; credentials and data can be observed or changed in transit.** The on-device encryption protects stored data only and cannot protect this network connection. A secure deployment requires the HRM owner to provide HTTPS or a trusted HTTPS gateway.
+
+The notice screen displays a checked snapshot in `app/web/data/official_notices.json`. `/api/learning/official/notices` can refresh the RRM and FoHSS feeds from a fixed host allowlist; PSC sources remain linked to the live PSC portal and bulletin. Verify every deadline in the original notice.
 
 ## Build and install on Android
 

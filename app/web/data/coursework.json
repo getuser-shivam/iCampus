@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "title": "दर्शनशास्त्र Coursework",
   "subtitle": "TU Philosophy, RRM Campus Janakpur, Loksewa bridge, and AI learning",
   "defaultLanguage": "both",
@@ -13,7 +13,7 @@
     },
     {
       "label": "FoHSS TU notices",
-      "url": "https://fohss.tu.edu.np/",
+      "url": "https://fohss.tu.edu.np/notices",
       "note": "Official notices, results, forms, and announcements."
     },
     {
@@ -29,25 +29,25 @@
   ],
   "officialUpdates": [
     {
-      "date": "Live source",
-      "title": "FoHSS TU official notices",
+      "date": "2026-12-02",
+      "title": "Notice for MPhiL- PHD 1st sem examination schedule",
       "source": "FoHSS TU",
-      "url": "https://fohss.tu.edu.np/",
-      "relevance": "Verify all exam, admission, and result deadlines here."
+      "url": "https://fohss.tu.edu.np/notices/16498",
+      "relevance": "Open the official schedule and verify the examination dates and attached instructions."
     },
     {
-      "date": "Live source",
-      "title": "RRM Campus Janakpur announcements",
+      "date": "2026-12-08",
+      "title": "Entrance Information (All Masters Level)",
       "source": "RRM Campus",
-      "url": "https://rrmc.tu.edu.np/",
-      "relevance": "Use for campus-level notices related to your course."
+      "url": "https://rrmc.tu.edu.np/notices/16580",
+      "relevance": "Current campus announcement for Master's level entrance information. Open the original for eligibility and dates."
     },
     {
-      "date": "Live source",
-      "title": "PSC Nepal notices and publications",
+      "date": "2026-12-02",
+      "title": "PSC Weekly Bulletin · Year 44, Issue 18",
       "source": "PSC Nepal",
-      "url": "https://psc.gov.np/",
-      "relevance": "Official Loksewa advertisements, syllabus, and results."
+      "url": "https://psc.gov.np/site_uploads/files/2083-8-16--315648627.pdf",
+      "relevance": "Official weekly bulletin with interview, recommendation, and other public-service updates."
     }
   ],
   "information": {
@@ -165,9 +165,17 @@
       {"id": "mock-loksewa-ethics-1", "titleNe": "Loksewa Ethics Bridge Mock", "titleEn": "Loksewa Ethics Bridge Mock", "minutes": 30, "topics": ["Ethics", "Governance", "Essay"]}
     ],
     "resources": [
-      {"id": "res-fohss-syllabus", "kind": "Official", "title": "FoHSS 4 Yrs BA Syllabus", "url": "https://fohss.tu.edu.np/downloads?category=14", "note": "Official syllabus source."},
-      {"id": "res-rrm", "kind": "Official", "title": "RRM Campus Janakpur", "url": "https://rrmc.tu.edu.np/", "note": "Campus notices and programs."},
-      {"id": "res-psc", "kind": "Official", "title": "Lok Sewa Aayog Nepal", "url": "https://psc.gov.np/", "note": "PSC notices, publications, and forms."},
+      {"id": "res-fohss-syllabus", "kind": "Official syllabus", "title": "FoHSS 4-year BA syllabus and Philosophy materials", "url": "https://fohss.tu.edu.np/downloads?category=14", "note": "Official TU Humanities downloads. Confirm the current course structure and syllabus from the faculty source."},
+      {"id": "res-fohss-notices", "kind": "Official notices", "title": "FoHSS notices, results, and exam schedules", "url": "https://fohss.tu.edu.np/notices", "note": "Faculty notices for examinations, admission, results, and programs."},
+      {"id": "res-rrm", "kind": "Campus", "title": "RRM Campus notices and downloads", "url": "https://rrmc.tu.edu.np/notices", "note": "Campus announcements, class schedules, exam forms, and downloads."},
+      {"id": "res-psc", "kind": "Official notices", "title": "Public Service Commission notice board", "url": "https://psc.gov.np/category/notice", "note": "Official Loksewa notices, results, interview, and recommendation updates."},
+      {"id": "res-psc-bulletin", "kind": "Official publication", "title": "PSC weekly bulletin · 2 December 2026", "url": "https://psc.gov.np/site_uploads/files/2083-8-16--315648627.pdf", "note": "Year 44, issue 18. Open the bulletin PDF for the full official list."},
+      {"id": "res-psc-applications", "kind": "Official applications", "title": "PSC online application portal", "url": "https://psconline1.psc.gov.np/", "note": "Official portal referenced in the PSC weekly bulletin for application submissions."},
+      {"id": "res-tu-exam", "kind": "Official examinations", "title": "TU Office of the Controller of Examinations", "url": "https://www.tuexam.edu.np/", "note": "Tribhuvan University central examination information and notices."},
+      {"id": "res-tu-fohss-exam", "kind": "Official examinations", "title": "FoHSS examination and online forms", "url": "https://exam.tufohss.edu.np/", "note": "Faculty examination information and semester examination forms."},
+      {"id": "res-ugc", "kind": "Official reference", "title": "University Grants Commission Nepal", "url": "https://ugcnepal.edu.np/", "note": "National higher-education grants, policy, and institutional information."},
+      {"id": "res-tu-library", "kind": "Library", "title": "Tribhuvan University Central Library", "url": "https://tucl.tu.edu.np/", "note": "University library services and catalog access."},
+      {"id": "res-tu-cdc", "kind": "Official curriculum", "title": "TU Curriculum Development Centre", "url": "https://tucdc.edu.np/", "note": "Tribhuvan University curriculum and academic resources."},
       {"id": "res-sep", "kind": "Open reference", "title": "Stanford Encyclopedia of Philosophy", "url": "https://plato.stanford.edu/", "note": "Advanced open philosophy reference."},
       {"id": "res-iep", "kind": "Open reference", "title": "Internet Encyclopedia of Philosophy", "url": "https://iep.utm.edu/", "note": "Readable open philosophy articles."},
       {"id": "res-gutenberg-plato", "kind": "Public domain", "title": "Project Gutenberg: Plato", "url": "https://www.gutenberg.org/ebooks/author/93", "note": "Public-domain Plato texts."}

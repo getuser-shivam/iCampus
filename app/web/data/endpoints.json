@@ -9,7 +9,7 @@
     "auth": "Dedicated Campus HRM session; never Google Sign-in",
     "requiresGoogleSignIn": false,
     "ownership": "Campus HRM account mapping, not Firebase user data",
-    "note": "Attendance is fetched on demand through the Firebase-hosted campus gateway. HRM credentials are encrypted in a short-lived browser session token and are never stored in Firestore."
+    "note": "Official profile, attendance, calendar, and HRM applications stay in the Campus HRM domain. On Android, the user can enable device-only encrypted credential storage for automatic session renewal. HRM credentials are never stored in Firestore."
   },
   "learning": {
     "domain": "CourseWork, Learning, Loksewa",
